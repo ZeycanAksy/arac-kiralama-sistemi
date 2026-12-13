@@ -1,0 +1,318 @@
+### =====================================================================
+### Araç Kiralama API - örnek istekler (VS Code "REST Client" eklentisi)
+### Kullanım: bir isteğin üstündeki "Send Request" bağlantısına tıklayın.
+### Önce "1. Giriş" bölümündeki istekleri çalıştırın; token'lar otomatik kullanılır.
+### Tarihleri (2026-11-10 vb.) bugünden sonraki günlerle değiştirin.
+### Postman kullanıyorsanız: Import -> docs/openapi.yml (tüm uçlar hazır gelir).
+### =====================================================================
+
+@host = http://localhost:8000/api/v1
+
+### ---------------------------------------------------------------------
+### 1. KİMLİK DOĞRULAMA
+### ---------------------------------------------------------------------
+
+### Kayıt (herkese açık)
+POST {{host}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "ayse@example.com",
+  "password": "Gizli-Parola-9!",
+  "password2": "Gizli-Parola-9!",
+  "first_name": "Ayşe",
+  "last_name": "Yılmaz",
+  "phone": "05551112233",
+  "birth_date": "1998-04-10",
+  "license_date": "2018-05-01"
+}
+
+### Müşteri girişi  (seed kullanıcısı)
+# @name loginCustomer
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "email": "customer@example.com", "password": "Customer12345!" }
+
+### Personel girişi
+# @name loginStaff
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "email": "staff@example.com", "password": "Staff12345!" }
+
+### Admin girişi
+# @name loginAdmin
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "email": "admin@example.com", "password": "Admin12345!" }
+
+@customer = {{loginCustomer.response.body.access}}
+@customerRefresh = {{loginCustomer.response.body.refresh}}
+@staff = {{loginStaff.response.body.access}}
+@admin = {{loginAdmin.response.body.access}}
+
+### Access token yenile
+POST {{host}}/auth/refresh
+Content-Type: application/json
+
+{ "refresh": "{{customerRefresh}}" }
+
+### Profilim
+GET {{host}}/auth/me
+Authorization: Bearer {{customer}}
+
+### Profil güncelle (yalnızca ad, soyad, telefon, doğum ve ehliyet tarihi)
+PATCH {{host}}/auth/me
+Authorization: Bearer {{customer}}
+Content-Type: application/json
+
+{ "phone": "05559998877" }
+
+### Parola değiştir (başarılı olursa tüm oturumlar kapanır)
+POST {{host}}/auth/change-password
+Authorization: Bearer {{customer}}
+Content-Type: application/json
+
+{ "old_password": "Customer12345!", "new_password": "Yeni-Parola-2026!" }
+
+### Çıkış (refresh token kara listeye alınır)
+POST {{host}}/auth/logout
+Authorization: Bearer {{customer}}
+Content-Type: application/json
+
+{ "refresh": "{{customerRefresh}}" }
+
+### ---------------------------------------------------------------------
+### 2. ARAÇ / KATEGORİ / ŞUBE / EK HİZMET (okuma herkese açık)
+### ---------------------------------------------------------------------
+
+### Araç listesi (filtre, sıralama, arama, sayfalama)
+GET {{host}}/vehicles?transmission=automatic&fuel=hybrid&min_price=1000&max_price=2500&ordering=daily_price&page=1&page_size=6
+
+### Araç ara
+GET {{host}}/vehicles?search=toyota
+
+### Araç detayı
+GET {{host}}/vehicles/1
+
+### MÜSAİT araç ara (start/end zorunlu)
+GET {{host}}/vehicles/available?start=2026-11-10&end=2026-11-14&pickup_branch=1&body_type=sedan&ordering=-daily_price
+
+### Kategoriler / şubeler / ek hizmetler
+GET {{host}}/categories
+
+###
+GET {{host}}/branches?city=İstanbul
+
+###
+GET {{host}}/extra-services
+
+### Araç oluştur (yalnızca Admin)
+POST {{host}}/vehicles
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{
+  "brand": "Renault", "model": "Megane", "year": 2024, "plate": "34 XYZ 789",
+  "transmission": "automatic", "fuel": "petrol", "seats": 5, "body_type": "sedan",
+  "daily_price": "1400.00", "weekly_price": "8400.00", "monthly_price": "30000.00",
+  "category_id": 2, "branch_id": 1
+}
+
+### Araç güncelle (Admin) - bakıma al
+PATCH {{host}}/vehicles/1
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{ "status": "maintenance" }
+
+### Araç sil (Admin) - aktif rezervasyon varsa 409
+DELETE {{host}}/vehicles/1
+Authorization: Bearer {{admin}}
+
+### Görsel yükle (Admin, multipart; jpg/png/webp, en fazla 5 MB)
+PATCH {{host}}/vehicles/2
+Authorization: Bearer {{admin}}
+Content-Type: multipart/form-data; boundary=sinir
+
+--sinir
+Content-Disposition: form-data; name="image"; filename="araba.png"
+Content-Type: image/png
+
+< ./araba.png
+--sinir--
+
+### Kategori / şube oluştur (Admin)
+POST {{host}}/categories
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{ "name": "Elektrikli", "description": "Tam elektrikli araçlar", "min_age": 23, "min_license_years": 2 }
+
+###
+POST {{host}}/branches
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{ "name": "Bursa Merkez", "city": "Bursa", "address": "Nilüfer Cd. 5", "phone": "02240000005" }
+
+### ---------------------------------------------------------------------
+### 3. REZERVASYON (müşteri akışı)
+### ---------------------------------------------------------------------
+
+### Fiyat önizleme (kayıt oluşturmaz; fiyat sunucuda hesaplanır)
+POST {{host}}/reservations/quote
+Authorization: Bearer {{customer}}
+Content-Type: application/json
+
+{
+  "vehicle": 1, "pickup_branch": 1, "return_branch": 2,
+  "start_date": "2026-11-10", "end_date": "2026-11-19",
+  "extras": [ { "extra_service": 1, "quantity": 1 } ],
+  "coupon_code": "HOSGELDIN10"
+}
+
+### Kupon doğrula
+POST {{host}}/coupons/validate
+Authorization: Bearer {{customer}}
+Content-Type: application/json
+
+{ "code": "HOSGELDIN10" }
+
+### Rezervasyon oluştur (Beklemede)
+# @name createReservation
+POST {{host}}/reservations
+Authorization: Bearer {{customer}}
+Content-Type: application/json
+
+{
+  "vehicle": 1, "pickup_branch": 1, "return_branch": 2,
+  "start_date": "2026-11-10", "end_date": "2026-11-19",
+  "extras": [ { "extra_service": 1, "quantity": 1 } ],
+  "coupon_code": "HOSGELDIN10"
+}
+
+@rid = {{createReservation.response.body.id}}
+
+### Rezervasyonlarım (filtre: status, start_from, start_to ...)
+GET {{host}}/reservations?status=pending&ordering=-created_at
+Authorization: Bearer {{customer}}
+
+### Rezervasyon detayı
+GET {{host}}/reservations/{{rid}}
+Authorization: Bearer {{customer}}
+
+### Rezervasyonu değiştir (yalnızca Beklemede; fiyat yeniden hesaplanır)
+PATCH {{host}}/reservations/{{rid}}
+Authorization: Bearer {{customer}}
+Content-Type: application/json
+
+{ "end_date": "2026-11-21" }
+
+### Ödeme (simülasyon). Test kartı: 4242 4242 4242 4242 başarılı, 4000 0000 0000 0002 reddedilir
+POST {{host}}/reservations/{{rid}}/pay
+Authorization: Bearer {{customer}}
+Content-Type: application/json
+
+{ "method": "card", "card_number": "4242 4242 4242 4242", "card_expiry": "12/30", "card_cvv": "123" }
+
+### İptal (Beklemede/Onaylandı iken)
+POST {{host}}/reservations/{{rid}}/cancel
+Authorization: Bearer {{customer}}
+
+### ---------------------------------------------------------------------
+### 4. PERSONEL İŞLEMLERİ (Staff / Admin)
+### ---------------------------------------------------------------------
+
+### Onayla (Beklemede -> Onaylandı)
+POST {{host}}/reservations/{{rid}}/approve
+Authorization: Bearer {{staff}}
+
+### Reddet
+POST {{host}}/reservations/{{rid}}/reject
+Authorization: Bearer {{staff}}
+Content-Type: application/json
+
+{ "reason": "Ehliyet belgesi doğrulanamadı" }
+
+### Teslim et (Onaylandı -> Teslim Edildi, başlangıç tarihi gelmiş olmalı)
+POST {{host}}/reservations/{{rid}}/deliver
+Authorization: Bearer {{staff}}
+
+### İade al (Teslim Edildi -> Tamamlandı)
+POST {{host}}/reservations/{{rid}}/return
+Authorization: Bearer {{staff}}
+Content-Type: application/json
+
+{ "return_km": 15400, "damage_note": "Ön tamponda küçük çizik" }
+
+### Tüm rezervasyonlar (yönetim görünümü, filtreli)
+GET {{host}}/admin/reservations?status=approved&start_from=2026-11-01&start_to=2026-11-30
+Authorization: Bearer {{staff}}
+
+### ---------------------------------------------------------------------
+### 5. YORUM, İLETİŞİM
+### ---------------------------------------------------------------------
+
+### Araç yorumları (herkese açık)
+GET {{host}}/vehicles/1/reviews
+
+### Yorum yap (kiralamayı tamamlamış müşteri)
+POST {{host}}/vehicles/1/reviews
+Authorization: Bearer {{customer}}
+Content-Type: application/json
+
+{ "rating": 5, "comment": "Araç tertemizdi, teslimat hızlıydı." }
+
+### Yorum sil (Admin)
+DELETE {{host}}/reviews/1
+Authorization: Bearer {{admin}}
+
+### İletişim formu (herkese açık, saatte 5 mesaj)
+POST {{host}}/contact
+Content-Type: application/json
+
+{ "name": "Ali Veli", "email": "ali@example.com", "subject": "Soru", "message": "Hafta sonu için fiyat bilgisi alabilir miyim?" }
+
+### ---------------------------------------------------------------------
+### 6. YÖNETİM (Admin)
+### ---------------------------------------------------------------------
+
+### Dashboard
+GET {{host}}/admin/dashboard
+Authorization: Bearer {{admin}}
+
+### Kullanıcılar (filtre: role, is_active; arama: search)
+GET {{host}}/admin/users?role=customer&search=ayse
+Authorization: Bearer {{admin}}
+
+### Rol değiştir / pasife al
+PATCH {{host}}/admin/users/3
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{ "role": "staff" }
+
+### İletişim mesajları (Admin)
+GET {{host}}/admin/contact-messages?search=fiyat
+Authorization: Bearer {{admin}}
+
+### Tüm yorumlar (Admin)
+GET {{host}}/admin/reviews?rating=1
+Authorization: Bearer {{admin}}
+
+### Kupon oluştur (Admin)
+POST {{host}}/coupons
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{ "code": "YAZ25", "discount_type": "percent", "value": "25", "valid_from": "2026-11-01", "valid_to": "2026-12-31", "usage_limit": 100 }
+
+### Ek hizmet oluştur (Admin)
+POST {{host}}/extra-services
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{ "name": "Çocuk koltuğu", "description": "4-12 yaş", "price_per_day": "70.00" }
