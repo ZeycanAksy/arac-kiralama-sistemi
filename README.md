@@ -1,4 +1,4 @@
-# 🚗 RentGo — Full-Stack Araç Kiralama ve Filo Yönetim Platformu
+# 🚗 RentGo — Full-Stack Araç Kiralama Platformu
 
 ![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![Django](https://img.shields.io/badge/Django_REST_Framework-092E20?style=for-the-badge&logo=django&logoColor=white)
