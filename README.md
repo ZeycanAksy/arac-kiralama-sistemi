@@ -10,6 +10,36 @@
 
 ---
 
+## 🖼️ Uygulama Ekran Görüntüleri
+
+### 1. Ana Sayfa, Filo Vitrini ve Akıllı Arama
+| Ana Sayfa & Hızlı Rezervasyon Arama | Öne Çıkan Filo Vitrini |
+| :---: | :---: |
+| <img src="https://github.com/user-attachments/assets/5ea9509f-3b27-436b-81fb-0b357887da81" width="400" alt="Ana Sayfa" /> | <img src="https://github.com/user-attachments/assets/53af0d14-cb28-4ad3-a903-372e18017692" width="400" alt="Filo Vitrini" /> |
+
+| Çok Kriterli Araç Listeleme & Filtreleme | Kampanyalar & Kupon Paketleri |
+| :---: | :---: |
+| <img src="https://github.com/user-attachments/assets/f61a54ef-a226-4a7d-9faf-9f5a68e72abc" width="400" alt="Araç Listeleme" /> | <img src="https://github.com/user-attachments/assets/ec8be74a-7027-441b-bffd-45b1d65f7266" width="400" alt="Kampanyalar" /> |
+
+### 2. Şube Ağı ve Rol Bazlı Kimlik Doğrulama (RBAC)
+| Türkiye Geneli Şube Ağı | Güvenli Kullanıcı Girişi |
+| :---: | :---: |
+| <img src="https://github.com/user-attachments/assets/94807724-9ad8-42bd-b923-5b07f03490ad" width="400" alt="Şubeler" /> | <img src="https://github.com/user-attachments/assets/aea564a1-d7e3-4c27-b74e-f3debc046008" width="400" alt="Giriş Ekranı" /> |
+
+
+| Standart Müşteri Kaydı | Firma Sahibi Başvuru & Kaydı |
+| :---: | :---: |
+| <img src="https://github.com/user-attachments/assets/a30482b2-3453-4e4a-87e9-ac666afa4623" width="400" alt="Müşteri Kayıt" /> | <img src="https://github.com/user-attachments/assets/ae406a88-08ee-442e-9fce-035e940dc065" width="400" alt="Firma Sahibi Kayıt" /> |
+
+### 3. Firma Sahibi ve Yönetici (Admin) Yönetim Panelleri
+| Firma Sahibi — Araç Teklif & Filo Yönetimi | Yönetici (Admin) — Operasyonel Dashboard |
+| :---: | :---: |
+| <img src="https://github.com/user-attachments/assets/4d3d8b7d-2a3d-47b1-8e03-4c21158609db" width="400" alt="Firma Sahibi Paneli" /> | <img src="https://github.com/user-attachments/assets/203c1740-f64b-4abe-a952-590a9696e239" width="400" alt="Admin Dashboard" /> |
+
+
+---
+
+
 ## 🎯 Projenin Amacı ve Çözdüğü Problemler
 
 Geleneksel araç kiralama süreçlerinde rezervasyonların manuel tablolar, telefon veya e-posta üzerinden takip edilmesi; **aynı aracın aynı tarihlere çifte kiralanması (double-booking)**, yanlış fiyat hesaplamaları ve operasyonel zaman kaybı gibi kritik sorunlara yol açmaktadır.
