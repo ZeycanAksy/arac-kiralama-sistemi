@@ -17,7 +17,7 @@ Geleneksel araç kiralama süreçlerinde rezervasyonların manuel tablolar, tele
 **RentGo** bu problemleri aşağıdaki çekirdek çözümlerle ortadan kaldırır:
 * **Sıfır Tarih Çakışması:** Veritabanı seviyesinde eşzamanlılık (concurrency) kontrolleri ve tarih aralığı kesişim algoritmaları ile aynı aracın çakışan tarihlerde kiralanmasını engeller.
 * **Şeffaf ve Dinamik Fiyatlandırma:** Günlük (1–6 gün), haftalık (7 gün paket) ve aylık (30 gün paket) kademeleri otomatik hesaplayarak müşteriye en avantajlı paket kombinasyonunu, ek hizmetleri ve kupon indirimlerini net döküm halinde sunar.
-* **Çok Rollü Ekosistem:** Ziyaretçi, Müşteri, Firma Sahibi, Personel ve Sistem Yöneticisi rollerini birbirinden izole yetki sınırlarıyla tek platformda buluşturur.
+* **Çok Rollü Ekosistem:** Ziyaretçi, Müşteri, Firma Sahibi, ve Sistem Yöneticisi rollerini birbirinden izole yetki sınırlarıyla tek platformda buluşturur.
 
 ---
 
@@ -28,13 +28,12 @@ Geleneksel araç kiralama süreçlerinde rezervasyonların manuel tablolar, tele
 * **Çok Boyutlu Filtreleme:** Kategori (*Ekonomik, Konfor, SUV, Premium*), fiyat aralığı kaydırıcısı, gövde tipi, vites, yakıt türü ve koltuk sayısına göre anlık filtreleme ve sıralama.
 * **Sürücü Uygunluk Doğrulaması:** Kayıt sırasında alınan doğum tarihi ve ehliyet alım tarihine göre araç kategorisinin gerektirdiği **asgari sürücü yaşı** ve **asgari ehliyet yılı** kurallarının otomatik denetimi.
 * **Rezervasyon ve Ödeme Akışı:** Ek hizmet seçimi (tam kasko, çocuk koltuğu, ek sürücü vb.), kampanya/kupon kodu uygulama ve adım adım rezervasyon yaşam döngüsü takibi (*Oluşturuldu → Onaylandı → Kirada → İade Edildi → Tamamlandı*).
-* **Değerlendirme ve Yorum Sistemi:** Yalnızca ilgili aracı kiralayıp teslim etmiş müşterilerin puan ve yorum bırakabilmesi.
 
 ### 🏢 2. Firma Sahibi (Company Owner) Paneli
 * Sisteme kendi araç filosunu tanımlama, teknik özellik ve fotoğraf ekleme.
 * Eklenen araçların yönetici onay sürecini (`Pending / Approved / Rejected`) ve aktif/pasif durumlarını takip etme.
 
-### 🛡️ 3. Yönetici (Admin) ve Personel Paneli
+### 🛡️ 3. Yönetici (Admin) Paneli
 * **Operasyonel Dashboard:** Toplam araç sayısı, aktif kiralamalar, günlük teslim/iade hareketleri ve son rezervasyon özetleri.
 * **Kapsamlı Kayıt Yönetimi:** Araçlar, şubeler, kategoriler ve fiyat kademeleri, ek hizmetler, kampanya/kupon kodları, kullanıcılar, müşteri yorumları ve iletişim mesajları için tam CRUD yönetimi.
 * **Rezervasyon ve Filo Onay Mekanizması:** Gelen kiralama taleplerini ve firma sahiplerinin eklediği araçları çakışma kontrollerinden geçirerek onaylama veya reddetme; aktif rezervasyonu bulunan araçların silinmesini engelleyip pasife alma koruması.
