@@ -1,7 +1,3 @@
-/**
- * Marka bilgileri: uygulamanın her yerinde bu dosyadan okunur.
- * Marka adını değiştirmek için yalnızca `name` alanını güncellemeniz yeterlidir.
- */
 export const BRAND = Object.freeze({
   name: 'RentGo',
   legalName: 'RentGo Araç Kiralama A.Ş.',

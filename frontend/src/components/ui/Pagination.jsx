@@ -2,7 +2,6 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '../../utils/cn'
 import { pageWindow } from '../../utils/pagination'
 
-/** DRF sayfalaması için: pageCount = Math.ceil(count / pageSize) */
 export default function Pagination({ page, pageCount, onChange, className }) {
   if (!pageCount || pageCount <= 1) return null
   const items = pageWindow(page, pageCount)

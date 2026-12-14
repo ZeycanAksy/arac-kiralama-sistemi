@@ -1,15 +1,3 @@
-// @vitest-environment node
-/**
- * GERÇEK backend'e karşı sözleşme testi: api/ modüllerinin yol, alan adı ve hata biçimlerinin
- * Django API'siyle uyuştuğunu doğrular. Varsayılan olarak ATLANIR.
- *
- *   1) Backend + PostgreSQL çalışsın, `python manage.py seed` yapılmış olsun
- *   2) cd frontend && LIVE_API=1 npx vitest run src/api/contract.live.test.js
- *      (Windows PowerShell: $env:LIVE_API=1; npx vitest run src/api/contract.live.test.js)
- *
- * NOT: Backend giriş denemesini dakikada 5 ile sınırlar. Test toplam 4 giriş yapar (yanlış parola dahil);
- * art arda iki kez çalıştırırsanız 1 dakika bekleyin ya da sunucuyu yeniden başlatın.
- */
 import { addDays } from 'date-fns'
 import { beforeAll, describe, expect, it } from 'vitest'
 import * as admin from './admin'
@@ -24,7 +12,6 @@ import { toApiDate } from '../utils/format'
 const live = Boolean(process.env.LIVE_API)
 const KEYS = ['id', 'brand', 'model', 'plate', 'daily_price', 'weekly_price', 'monthly_price', 'status', 'category', 'branch', 'avg_rating', 'review_count', 'image', 'seats', 'mileage']
 
-// Giriş hız sınırına takılmamak için her kullanıcı yalnızca bir kez giriş yapar, oturum yeniden kullanılır
 const sessions = {}
 const asUser = async (email, password) => {
   if (!sessions[email]) {
@@ -35,7 +22,6 @@ const asUser = async (email, password) => {
   tokenStore.setTokens(sessions[email])
   return sessions[email]
 }
-// Refresh rotasyonu sonrası güncel token'ları saklar
 const saveSession = (email) => {
   sessions[email] = { ...sessions[email], access: tokenStore.getAccess(), refresh: tokenStore.getRefresh() }
 }
@@ -53,7 +39,7 @@ describe.skipIf(!live)('API sözleşmesi (gerçek backend)', () => {
     const list = await vehicles.listVehicles({ ordering: '-daily_price', page_size: 5 })
     expect(Object.keys(list)).toEqual(expect.arrayContaining(['count', 'next', 'previous', 'results']))
     expect(Object.keys(list.results[0])).toEqual(expect.arrayContaining(KEYS))
-    expect(typeof list.results[0].daily_price).toBe('string') // para birimi string
+    expect(typeof list.results[0].daily_price).toBe('string')
     expect(Array.isArray(await vehicles.listCategories())).toBe(true)
     expect(Array.isArray(await vehicles.listBranches())).toBe(true)
     expect(Array.isArray(await vehicles.listExtraServices())).toBe(true)
@@ -72,7 +58,7 @@ describe.skipIf(!live)('API sözleşmesi (gerçek backend)', () => {
   it('demo yorumlar: puan ortalaması ve yazar biçimi ("Ad S.")', async () => {
     const all = await vehicles.listVehicles({ page_size: 100 })
     const reviewed = all.results.find((v) => v.review_count > 0)
-    expect(reviewed).toBeTruthy() // `python manage.py seed` demo yorumları ekler
+    expect(reviewed).toBeTruthy()
     expect(typeof reviewed.avg_rating).toBe('number')
     const reviews = await vehicles.listVehicleReviews(reviewed.id)
     expect(reviews.results[0].author).toMatch(/^\S+ \S\.$/)
@@ -131,10 +117,10 @@ describe.skipIf(!live)('API sözleşmesi (gerçek backend)', () => {
     await asUser('customer@example.com', 'Customer12345!')
     const oldRefresh = tokenStore.getRefresh()
     tokenStore.setAccess('bozuk.token.degeri')
-    const me = await authApi.getMe() // 401 -> refresh -> yeniden dene
+    const me = await authApi.getMe()
     expect(me.email).toBe('customer@example.com')
     expect(tokenStore.getRefresh()).not.toBe(oldRefresh)
-    saveSession('customer@example.com') // eski refresh artık kara listede
+    saveSession('customer@example.com')
   })
 
   it('çıkıştan sonra refresh token geçersizdir', async () => {

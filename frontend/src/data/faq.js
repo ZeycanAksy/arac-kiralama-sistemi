@@ -1,5 +1,3 @@
-// Sıkça sorulan sorular: hem /sss sayfasında hem ana sayfa özetinde kullanılır.
-// Metinler sistemin gerçek kurallarıyla uyumludur (yaş/ehliyet kategoriye göre, ödeme yöntemleri vb.).
 export const FAQ_ITEMS = [
   {
     question: 'Araç kiralamak için hangi şartlar gerekiyor?',
@@ -24,7 +22,7 @@ export const FAQ_ITEMS = [
   {
     question: 'Hangi ödeme yöntemlerini kabul ediyorsunuz?',
     answer:
-      'Kredi veya banka kartı ile online ya da şubede nakit ödeme yapabilirsiniz. Bu proje bir demo olduğundan ödeme adımı simülasyondur: gerçek kart bilgisi alınmaz ve saklanmaz.',
+      'Kredi veya banka kartı ile online ya da teslimde şubede nakit ödeme yapabilirsiniz. Kart numaranız ve güvenlik kodunuz sistemimizde saklanmaz.',
   },
   {
     question: 'Aracı farklı bir şubeye iade edebilir miyim?',

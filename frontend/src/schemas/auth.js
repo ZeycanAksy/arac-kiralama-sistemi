@@ -9,7 +9,6 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Parolanızı girin'),
 })
 
-/** Parola kuralları (backend: en az 8 karakter, çok yaygın/sadece rakam olmayan). Sunucu yine doğrular. */
 export function passwordChecks(password = '') {
   return [
     { id: 'length', label: 'En az 8 karakter', ok: password.length >= 8 },
@@ -20,7 +19,6 @@ export function passwordChecks(password = '') {
   ]
 }
 
-/** 0-4 arası güç puanı (yalnızca kullanıcıya yol göstermek için) */
 export function passwordScore(password = '') {
   if (!password) return 0
   const passed = passwordChecks(password).filter((c) => c.ok).length
@@ -36,7 +34,6 @@ export const registerSchema = z
     last_name: z.string().trim().min(2, 'Soyadınızı girin'),
     email: z.string().min(1, 'E-posta adresini girin').email('Geçerli bir e-posta adresi girin'),
     phone: z.string().trim().refine((v) => !v || /^[0-9+()\s-]{10,20}$/.test(v), 'Geçerli bir telefon numarası girin'),
-    // Alan bazlı kontroller: bir alan boş olsa bile diğerlerinin hataları yine görünür
     birth_date: requiredDate('Doğum tarihinizi seçin').refine((d) => !d || differenceInYears(TODAY(), d) >= MIN_AGE, {
       error: `Kayıt için en az ${MIN_AGE} yaşında olmalısınız`,
     }),
@@ -48,7 +45,6 @@ export const registerSchema = z
     kvkk: z.boolean().refine((v) => v === true, { error: 'Devam etmek için aydınlatma metnini onaylamalısınız' }),
   })
   .superRefine((v, ctx) => {
-    // Alanlar arası kurallar
     if (v.birth_date && v.license_date && differenceInYears(v.license_date, v.birth_date) < MIN_AGE) {
       ctx.addIssue({ code: 'custom', path: ['license_date'], message: 'Ehliyet tarihi 18. yaş gününüzden önce olamaz' })
     }
@@ -63,3 +59,19 @@ export const contactSchema = z.object({
   subject: z.string().trim().min(3, 'Konuyu girin'),
   message: z.string().trim().min(10, 'Mesaj en az 10 karakter olmalı').max(3000, 'Mesaj en fazla 3000 karakter olabilir'),
 })
+
+export const ownerRegisterSchema = z
+  .object({
+    first_name: z.string().trim().min(2, 'Adınızı girin'),
+    last_name: z.string().trim().min(2, 'Soyadınızı girin'),
+    email: z.string().min(1, 'E-posta adresini girin').email('Geçerli bir e-posta adresi girin'),
+    phone: z.string().trim().regex(/^0?5\d{2}\s?\d{3}\s?\d{2}\s?\d{2}$/, 'Geçerli bir cep telefonu girin (örn. 0532 123 45 67)'),
+    password: z.string().min(8, 'Parola en az 8 karakter olmalı'),
+    password2: z.string().min(1, 'Parolayı tekrar girin'),
+    kvkk: z.boolean().refine((v) => v === true, { error: 'Devam etmek için aydınlatma metnini onaylamalısınız' }),
+  })
+  .superRefine((v, ctx) => {
+    if (v.password && v.password2 && v.password !== v.password2) {
+      ctx.addIssue({ code: 'custom', path: ['password2'], message: 'Parolalar eşleşmiyor' })
+    }
+  })

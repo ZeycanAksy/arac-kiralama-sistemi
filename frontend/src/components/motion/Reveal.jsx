@@ -1,7 +1,6 @@
 import { motion } from 'framer-motion'
 import { VIEWPORT_ONCE, fadeUp, stagger } from '../../styles/motion'
 
-/** Kaydırınca görünen blok (yalnızca ilk görünüşte, 20px yukarı + opaklık). Hareket azaltma tercihinde anlık. */
 export function Reveal({ as = 'div', delay = 0, className, children, ...props }) {
   const Tag = motion[as]
   return (
@@ -19,7 +18,6 @@ export function Reveal({ as = 'div', delay = 0, className, children, ...props })
   )
 }
 
-/** Çocukları sırayla (stagger) gösteren kapsayıcı; çocuklar <RevealItem> olmalı */
 export function RevealGroup({ as = 'div', gap = 0.08, className, children, ...props }) {
   const Tag = motion[as]
   return (

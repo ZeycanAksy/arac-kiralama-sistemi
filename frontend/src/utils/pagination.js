@@ -1,4 +1,3 @@
-/** Görünecek sayfa numaraları: 1 … 4 5 6 … 20 ('gap' = üç nokta) */
 export function pageWindow(page, pageCount, siblings = 1) {
   const pages = new Set([1, pageCount, page])
   for (let i = 1; i <= siblings; i += 1) {
@@ -14,5 +13,4 @@ export function pageWindow(page, pageCount, siblings = 1) {
   return out
 }
 
-/** DRF sayfalaması: toplam kayıt ve sayfa boyutundan sayfa sayısı */
 export const pageCountOf = (count, pageSize) => Math.max(1, Math.ceil((count ?? 0) / pageSize))

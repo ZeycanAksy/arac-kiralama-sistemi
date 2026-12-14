@@ -10,7 +10,6 @@ const LEVELS = [
   { label: 'Güçlü', bar: 'bg-success', text: 'text-success' },
 ]
 
-/** Parola gücü çubuğu ve kural listesi. Yalnızca yol göstericidir; asıl doğrulama sunucudadır. */
 export default function PasswordStrength({ password }) {
   if (!password) return null
   const score = passwordScore(password)

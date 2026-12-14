@@ -5,7 +5,6 @@ import MobileCtaBar from '../components/layout/MobileCtaBar'
 import SiteHeader from '../components/layout/SiteHeader'
 import { cn } from '../utils/cn'
 
-/** Ziyaretçi ve müşteri sayfaları için ortak iskelet: üst bar + menü + içerik + alt bilgi */
 export default function PublicLayout({ children }) {
   const { pathname } = useLocation()
   return (
@@ -17,7 +16,6 @@ export default function PublicLayout({ children }) {
         İçeriğe geç
       </a>
       <SiteHeader />
-      {/* key: sayfa değişince hafif giriş animasyonu */}
       <main id="icerik" key={pathname} className={cn('flex-1 animate-fade-up', CTA_PATHS.includes(pathname) && 'pb-20 md:pb-0')}>
         {children ?? <Outlet />}
       </main>

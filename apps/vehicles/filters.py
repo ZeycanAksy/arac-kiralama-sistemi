@@ -16,8 +16,6 @@ class VehicleFilter(django_filters.FilterSet):
 
 
 class AvailableVehicleFilter(VehicleFilter):
-    """/vehicles/available: pickup_branch = aracın bulunduğu (alış) şube."""
-
     pickup_branch = django_filters.NumberFilter(field_name="branch")
 
     class Meta(VehicleFilter.Meta):

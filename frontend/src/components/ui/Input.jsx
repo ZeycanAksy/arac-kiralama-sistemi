@@ -3,7 +3,6 @@ import { Eye, EyeOff } from 'lucide-react'
 import { Field } from './Field'
 import { controlClass, describedBy } from './fieldStyles'
 
-/** react-hook-form ile: <Input label="E-posta" {...register('email')} error={errors.email?.message} /> */
 const Input = forwardRef(function Input(
   { label, error, hint, icon: Icon, required, className, id: idProp, type = 'text', ...props },
   ref,

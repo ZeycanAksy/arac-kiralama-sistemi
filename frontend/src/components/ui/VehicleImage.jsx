@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { cn } from '../../utils/cn'
 
-/** Görseli olmayan araçlar için şık siluet */
 export function VehiclePlaceholder({ className }) {
   return (
     <div
@@ -16,7 +15,6 @@ export function VehiclePlaceholder({ className }) {
   )
 }
 
-/** Görsel + yükleme hatasında placeholder; sabit en-boy oranı ile layout kayması olmaz */
 export default function VehicleImage({ src, alt, className, ratio = 'aspect-[16/10]', eager = false }) {
   const [failed, setFailed] = useState(false)
   return (

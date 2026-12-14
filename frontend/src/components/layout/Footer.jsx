@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Mail, MapPin, Phone } from 'lucide-react'
 import { BRAND } from '../../config/brand'
-import { APP_NAME, ROUTES } from '../../utils/constants'
+import { ROUTES } from '../../utils/constants'
 import Logo from './Logo'
 import { EXTRA_ROUTES } from './siteNav'
 
@@ -20,6 +20,7 @@ const COLUMNS = [
     links: [
       { to: ROUTES.ABOUT, label: 'Hakkımızda' },
       { to: EXTRA_ROUTES.CORPORATE, label: 'Kurumsal Kiralama' },
+      { to: ROUTES.OWNER_PROGRAM, label: 'Aracını Kiraya Ver' },
       { to: ROUTES.FAQ, label: 'Yardım' },
       { to: ROUTES.CONTACT, label: 'İletişim' },
     ],
@@ -36,7 +37,6 @@ const COLUMNS = [
 
 const YEAR = new Date().getFullYear()
 
-/** Açık gri alt bilgi: üst çubuk ve ana menüyle aynı dil (beyaz/gri zemin, tek kırmızı vurgu) */
 export default function Footer() {
   return (
     <footer className="mt-20 border-t border-border bg-surface">
@@ -67,7 +67,7 @@ export default function Footer() {
       </div>
       <div className="border-t border-border bg-white">
         <p className="mx-auto max-w-site px-5 py-4 text-xs text-muted md:px-6">
-          © {YEAR} {APP_NAME}. Üniversite projesi kapsamında geliştirilmiş bir demo uygulamadır; ödeme işlemleri simülasyondur.
+          © {YEAR} {BRAND.legalName}. Tüm hakları saklıdır.
         </p>
       </div>
     </footer>

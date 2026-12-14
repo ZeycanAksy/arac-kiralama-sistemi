@@ -48,7 +48,7 @@ describe('Araç listesi sayfası', () => {
     renderPage('/araclar')
     expect(await screen.findByText('Fiat Egea')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Fiat Egea detayları/ })).toHaveAttribute('href', '/araclar/1')
-    expect(screen.getByText('2', { selector: 'strong' })).toBeInTheDocument() // "2 araç bulundu"
+    expect(screen.getByText('2', { selector: 'strong' })).toBeInTheDocument()
   })
 
   it('tarih seçiliyse yalnızca müsait araç ucunu kullanır ve tarihi detay bağlantısına taşır', async () => {

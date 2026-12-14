@@ -7,11 +7,6 @@ import { Field } from '../ui/Field'
 
 const isAirport = (b) => /havalimani|havaalani/.test(fold(b.name))
 
-/**
- * Şube seçimi: yazdıkça filtrelenen otomatik tamamlama (ARIA combobox).
- * Ok tuşları, Enter, Esc ve Tab ile klavyeden tam kullanılır. Türkçe karakter duyarsız arar ("kadikoy" -> Kadıköy).
- * value: seçili şube id'si (string) | ''
- */
 export default function BranchCombobox({ label, branches = [], value, onChange, error, placeholder = 'Şehir, havalimanı veya şube', required, loading }) {
   const id = useId()
   const listId = `${id}-list`
@@ -26,7 +21,6 @@ export default function BranchCombobox({ label, branches = [], value, onChange, 
   const options = useMemo(() => {
     const q = fold(typing ? query : '').trim()
     const list = q ? branches.filter((b) => fold(`${b.name} ${b.city}`).includes(q)) : branches
-    // Şehre göre, sonra ada göre sırala
     return [...list].sort((a, b) => a.city.localeCompare(b.city, 'tr') || a.name.localeCompare(b.name, 'tr'))
   }, [branches, query, typing])
 

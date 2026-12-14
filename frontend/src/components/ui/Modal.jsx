@@ -6,15 +6,15 @@ import { cn } from '../../utils/cn'
 const SIZES = { sm: 'max-w-md', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl' }
 const FOCUSABLE = 'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])'
 
-/**
- * Erişilebilir modal: Esc ile kapanır, odak içeride kalır (Tab döngüsü), kapanınca odak
- * önceki öğeye döner, arka plan kaydırması kilitlenir.
- */
 export default function Modal({ open, onClose, title, description, size = 'md', children, footer, closeOnOverlay = true }) {
   const titleId = useId()
   const descId = useId()
   const dialogRef = useRef(null)
   const lastFocused = useRef(null)
+  const onCloseRef = useRef(onClose)
+  useEffect(() => {
+    onCloseRef.current = onClose
+  })
 
   useEffect(() => {
     if (!open) return undefined
@@ -29,7 +29,7 @@ export default function Modal({ open, onClose, title, description, size = 'md', 
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
         e.stopPropagation()
-        onClose?.()
+        onCloseRef.current?.()
         return
       }
       if (e.key !== 'Tab' || !dialog) return
@@ -50,7 +50,7 @@ export default function Modal({ open, onClose, title, description, size = 'md', 
       document.body.style.overflow = previousOverflow
       lastFocused.current?.focus?.()
     }
-  }, [open, onClose])
+  }, [open])
 
   if (!open) return null
 

@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AnimatePresence, animate, motion, useInView, useMotionValue, useMotionValueEvent, useReducedMotion, useTransform } from 'framer-motion'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
@@ -6,36 +6,14 @@ import { Button } from '../ui'
 import { useVehicleList } from '../../hooks/queries'
 import { cn } from '../../utils/cn'
 import { FUEL_LABELS, ROUTES, TRANSMISSION_LABELS } from '../../utils/constants'
+import { fleetShowcaseItems } from '../../utils/fleetCutouts'
 import { formatKm, formatPrice } from '../../utils/format'
-import { vehiclePhoto } from '../../utils/vehiclePhotos'
 import { EASE } from '../../styles/motion'
 
 const AUTOPLAY_MS = 3800
 const mod = (v, n) => ((v % n) + n) % n
-/** Dairesel fark: [-n/2, n/2) aralığına sarar (sonsuz döngü) */
 const wrap = (v, n) => mod(v + n / 2, n) - n / 2
 
-/** Veritabanındaki güncel araçlardan farklı marka/model ve kategorilerden vitrin listesi oluşturur */
-function buildShowcaseItems(vehicles = []) {
-  const seenModels = new Set()
-  const picked = []
-
-  for (const vehicle of vehicles) {
-    if (!vehicle?.category) continue
-    const modelKey = `${(vehicle.brand || '').toLowerCase()}-${(vehicle.model || '').toLowerCase()}`
-    if (seenModels.has(modelKey)) continue
-    seenModels.add(modelKey)
-    picked.push({
-      vehicle,
-      src: vehiclePhoto(vehicle),
-    })
-    if (picked.length >= 6) break
-  }
-
-  return picked
-}
-
-/** Kapsayıcı genişliğini izler (araç boyutu ve kayma mesafesi buna göre ayarlanır) */
 function useWidth(ref, ready) {
   const [width, setWidth] = useState(1100)
   useLayoutEffect(() => {
@@ -51,14 +29,12 @@ function useWidth(ref, ready) {
   return width
 }
 
-/** Tek araç: konumu, ölçeği ve saydamlığı `progress` değerinden türetilir (React yeniden çizimi yok, 60fps) */
 function CarSlide({ item, index, count, progress, slot, carW, active }) {
   const offset = useTransform(progress, (p) => wrap(index - p, count))
   const x = useTransform(offset, (o) => o * slot)
   const scale = useTransform(offset, [-2, -1, 0, 1, 2], [0.45, 0.6, 1, 0.6, 0.45], { clamp: true })
   const opacity = useTransform(offset, [-2, -1.4, -1, 0, 1, 1.4, 2], [0, 0.2, 0.55, 1, 0.55, 0.2, 0], { clamp: true })
   const zIndex = useTransform(offset, (o) => 20 - Math.round(Math.abs(o) * 4))
-  // Paralaks: görsel, kendi kutusu içinde slayttan ters yönde kayar; kayarken derinlik hissi verir
   const imgX = useTransform(offset, (o) => o * -56)
   const { vehicle, src } = item
 
@@ -71,26 +47,20 @@ function CarSlide({ item, index, count, progress, slot, carW, active }) {
       aria-label={`${index + 1} / ${count}`}
       aria-hidden={!active}
     >
-      <motion.div
+      <motion.img
+        src={src}
+        alt={active ? `${vehicle.brand} ${vehicle.model}` : ''}
+        width="900"
+        height="400"
+        draggable={false}
         style={{ x: imgX }}
-        className="mx-auto w-[88%] overflow-hidden rounded-2xl border border-border/80 bg-white p-3 shadow-[0_20px_30px_rgb(16_24_40/0.16)]"
-      >
-        <img
-          src={src}
-          alt={active ? `${vehicle.brand} ${vehicle.model}` : ''}
-          width="900"
-          height="450"
-          draggable={false}
-          className="pointer-events-none block h-[170px] w-full select-none object-contain sm:h-[220px] md:h-[240px]"
-        />
-      </motion.div>
-      {/* zemin gölgesi */}
-      <span className="pointer-events-none absolute -bottom-1.5 left-[8%] right-[8%] h-3 rounded-[50%] bg-black/20 blur-md" aria-hidden="true" />
+        className="pointer-events-none block h-auto w-full select-none drop-shadow-[0_18px_14px_rgb(16_24_40/0.18)]"
+      />
+      <span className="pointer-events-none absolute -bottom-1.5 left-[6%] right-[6%] h-3 rounded-[50%] bg-black/25 blur-md" aria-hidden="true" />
     </motion.div>
   )
 }
 
-/** Arkada duran dev sınıf adı: slaytlardan daha yavaş kayar (ikinci paralaks katmanı) */
 function GiantWord({ text, index, count, progress, slot }) {
   const offset = useTransform(progress, (p) => wrap(index - p, count))
   const x = useTransform(offset, (o) => o * slot * 0.55)
@@ -106,10 +76,9 @@ function GiantWord({ text, index, count, progress, slot }) {
   )
 }
 
-/** initialIndex: açılışta gösterilecek araç (varsayılan ilk araç) */
 export default function FleetShowcase({ initialIndex = 0 }) {
   const { data } = useVehicleList({}, 100)
-  const items = useMemo(() => buildShowcaseItems(data?.results), [data?.results])
+  const items = fleetShowcaseItems(data?.results)
   const count = items.length
 
   const reduced = useReducedMotion()
@@ -181,8 +150,7 @@ export default function FleetShowcase({ initialIndex = 0 }) {
         <p className="mx-auto mt-2 max-w-2xl text-muted">Şehir içi ekonomik araçlardan SUV ve üst segmente, her yolculuğa uygun bir araç.</p>
       </div>
 
-      {/* SAHNE: arka plan sınıf adı, kırmızı disk, araçlar */}
-      <div
+      <motion.div
         ref={stageRef}
         className="relative mx-auto mt-6 h-[300px] max-w-site cursor-grab select-none active:cursor-grabbing sm:h-[400px] md:h-[420px]"
         style={{ touchAction: 'pan-y' }}
@@ -197,7 +165,6 @@ export default function FleetShowcase({ initialIndex = 0 }) {
           <GiantWord key={`w-${it.vehicle.id}`} text={it.vehicle.category.name} index={i} count={count} progress={progress} slot={slot} />
         ))}
 
-        {/* kırmızı disk + halka: aktif aracın arkasında */}
         <motion.div
           className="pointer-events-none absolute left-1/2 rounded-full bg-primary"
           style={{ width: discD, height: discD, marginLeft: -discD / 2, bottom: discBottom, scale: discScale, rotate: discRotate }}
@@ -209,14 +176,12 @@ export default function FleetShowcase({ initialIndex = 0 }) {
           aria-hidden="true"
         />
 
-        {/* zemin çizgisi */}
         <div className="pointer-events-none absolute inset-x-0 bottom-[58px] h-px bg-border" aria-hidden="true" />
 
         {items.map((it, i) => (
           <CarSlide key={it.vehicle.id} item={it} index={i} count={count} progress={progress} slot={slot} carW={carW} active={i === active} />
         ))}
 
-        {/* oklar */}
         <button
           type="button"
           onClick={prev}
@@ -233,9 +198,8 @@ export default function FleetShowcase({ initialIndex = 0 }) {
         >
           <ArrowRight size={20} />
         </button>
-      </div>
+      </motion.div>
 
-      {/* Aktif araç bilgisi */}
       <div className="mx-auto mt-8 min-h-[188px] max-w-site px-5 text-center md:px-6" aria-live="polite">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
@@ -261,7 +225,6 @@ export default function FleetShowcase({ initialIndex = 0 }) {
         </AnimatePresence>
       </div>
 
-      {/* Otomatik oynatma çubukları */}
       <div className="mx-auto mt-4 flex max-w-xs items-center justify-center gap-2 px-5" role="tablist" aria-label="Araç seçimi">
         {items.map((it, i) => (
           <button

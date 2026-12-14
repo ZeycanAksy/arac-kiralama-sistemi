@@ -16,7 +16,6 @@ const setup = (props = {}) => {
   return { onSubmit, user }
 }
 
-/** Şube seçimi: kutuya tıkla, listeden seçeneği seç */
 async function pickBranch(user, label = 'Teslim Alma Yeri', name = /Kadıköy/) {
   await user.click(await screen.findByRole('combobox', { name: label }))
   await user.click(await screen.findByRole('option', { name }))

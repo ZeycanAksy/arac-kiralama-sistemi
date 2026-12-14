@@ -26,7 +26,7 @@ export function Terms() {
         <p>Araç, rezervasyon başlangıç tarihinde seçilen şubede teslim edilir ve iade şubesinde geri alınır. İade sırasında kilometre ve varsa hasar notu kaydedilir. Aracı iade etmediğiniz süre için ek ücret doğabilir.</p>
       </Section>
       <Section title="6. Ödeme">
-        <p>Ödeme kredi/banka kartı veya şubede nakit olarak yapılabilir. Bu uygulamada kart ödemesi <strong>simülasyondur</strong>; gerçek kart bilgisi saklanmaz.</p>
+        <p>Ödeme kredi/banka kartı ile online olarak veya teslimde şubede nakit olarak yapılabilir. Kart numarası ve güvenlik kodu sistemimizde saklanmaz; yalnızca kartın son 4 hanesi işlem kaydında tutulur.</p>
       </Section>
       <Section title="7. Sorumluluk">
         <p>Kiracı, aracı trafik kurallarına uygun kullanmakla yükümlüdür. Tam kasko ek hizmeti seçilmediği sürece hasar durumunda sorumluluk kiracıya ait olabilir.</p>
@@ -39,7 +39,7 @@ export function Kvkk() {
   return (
     <ProsePage title="KVKK Aydınlatma Metni" description="6698 sayılı Kişisel Verilerin Korunması Kanunu kapsamında bilgilendirme." updated="Ekim 2026">
       <Section title="Veri sorumlusu">
-        <p>Kişisel verileriniz, veri sorumlusu sıfatıyla RentGo (demo uygulama) tarafından aşağıda açıklanan kapsamda işlenmektedir.</p>
+        <p>Kişisel verileriniz, veri sorumlusu sıfatıyla RentGo Araç Kiralama A.Ş. tarafından aşağıda açıklanan kapsamda işlenmektedir.</p>
       </Section>
       <Section title="İşlenen kişisel veriler">
         <ul>

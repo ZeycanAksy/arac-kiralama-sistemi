@@ -11,11 +11,6 @@ import { searchDefaults } from '../../utils/searchDefaults'
 import { today, toApiDate } from '../../utils/format'
 import BranchCombobox from './BranchCombobox'
 
-/**
- * Rezervasyon paneli (Avis tarzı): teslim alma yeri, aynı yere iade, tarihler, sürücü yaşı.
- * Doğrulama anlıktır (geçmiş tarih, bitiş <= başlangıç). Backend yalnızca TARİH alır; saat alanı yoktur.
- * onSubmit: { start, end, pickup_branch, return_branch, age } (API biçimi)
- */
 export default function BookingPanel({ initial, onSubmit, submitLabel = 'Araçları Göster', className, bare = false, compact = false }) {
   const { data: branches = [], isLoading } = useBranches()
   const defaults = useMemo(() => searchDefaults(initial), [initial])

@@ -33,7 +33,6 @@ function Section({ title, children }) {
   )
 }
 
-/** Geliştirme modunda /_ui adresinde: tasarım sisteminin canlı vitrini */
 export default function UiKit() {
   const [date, setDate] = useState(null)
   const [modal, setModal] = useState(false)

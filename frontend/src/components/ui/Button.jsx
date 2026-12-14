@@ -18,11 +18,6 @@ const SIZES = {
   lg: 'h-12 px-6 text-base gap-2',
 }
 
-/**
- * <Button>…</Button>            normal buton
- * <Button as={Link} to="/x">…   bağlantı olarak (tüm prop'lar iletilir)
- * Köşe yuvarlaklığı 4px, gölge yok: kurumsal, sade görünüm.
- */
 const Button = forwardRef(function Button(
   { as: Component = 'button', variant = 'primary', size = 'md', loading = false, leftIcon, rightIcon, fullWidth, className, children, disabled, ...props },
   ref,

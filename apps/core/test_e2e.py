@@ -1,7 +1,8 @@
-"""Uçtan uca iş akışı: kayıttan yoruma kadar tüm senaryo, yalnızca HTTP üzerinden."""
+import re
 from datetime import timedelta
 from decimal import Decimal
 
+from django.core import mail
 from django.core.cache import cache
 from django.core.management import call_command
 from django.test import TestCase
@@ -9,13 +10,13 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.accounts.models import User
-from apps.reservations.models import Coupon, ExtraService
+from apps.core.test_files import image_file, temp_media
+from apps.reservations.models import Coupon, ExtraService, Reservation
 from apps.vehicles.models import Category
 
 
+@temp_media
 class FullFlowTests(TestCase):
-    """Seed verisi üzerinde bir müşterinin ve personelin gerçekçi akışı."""
-
     @classmethod
     def setUpTestData(cls):
         call_command("seed", verbosity=0)
@@ -33,28 +34,31 @@ class FullFlowTests(TestCase):
     def test_register_to_review(self):
         today = timezone.localdate()
         start, end = today, today + timedelta(days=3)
-        # Kimlikler adlarından bulunur: PostgreSQL'de otomatik kimlik sayaçları testler arasında sıfırlanmaz
         eko_id = Category.objects.get(name="Ekonomi").id
         baby_seat_id = ExtraService.objects.get(name="Bebek koltuğu").id
 
-        # 1) kayıt + giriş
         anon = APIClient()
         reg = anon.post("/api/v1/auth/register", {
             "email": "yeni@example.com", "password": "Gizli-Parola-9!", "password2": "Gizli-Parola-9!",
             "first_name": "Yeni", "last_name": "Musteri", "birth_date": "1995-06-01",
             "license_date": "2015-06-01"}, format="json")
         self.assertEqual(reg.status_code, 201, reg.content)
+        blocked = anon.post("/api/v1/auth/login", {"email": "yeni@example.com", "password": "Gizli-Parola-9!"},
+                            format="json")
+        self.assertEqual((blocked.status_code, blocked.data["code"]), (403, "email_not_verified"))
+        code = re.search(r"\b(\d{6})\b", mail.outbox[-1].subject).group(1)
+        verified = anon.post("/api/v1/auth/verify-email", {"email": "yeni@example.com", "code": code}, format="json")
+        self.assertEqual(verified.status_code, 200, verified.content)
         cust, tokens = self.login("yeni@example.com", "Gizli-Parola-9!")
 
-        # 2) herkese açık müsaitlik araması (anonim de yapabilir)
         found = anon.get("/api/v1/vehicles/available", {"start": start.isoformat(), "end": end.isoformat(),
                                                          "category": eko_id, "ordering": "daily_price"})
         self.assertEqual(found.status_code, 200)
         self.assertGreater(found.data["count"], 0)
         vehicle = found.data["results"][0]
         branch_id = vehicle["branch"]["id"]
+        rentals_before = Reservation.objects.filter(vehicle_id=vehicle["id"]).exclude(status="cancelled").count()
 
-        # 3) fiyat önizleme -> rezervasyon: tutarlar birebir aynı olmalı
         body = {"vehicle": vehicle["id"], "pickup_branch": branch_id, "return_branch": branch_id,
                 "start_date": start.isoformat(), "end_date": end.isoformat(),
                 "extras": [{"extra_service": baby_seat_id, "quantity": 1}], "coupon_code": "HOSGELDIN10"}
@@ -66,30 +70,32 @@ class FullFlowTests(TestCase):
         self.assertEqual(res.data["status"], "pending")
         rid = res.data["id"]
         daily = Decimal(vehicle["daily_price"])
-        subtotal = daily * 3 + Decimal("80") * 3          # 3 gün + bebek koltuğu (günlük 80)
+        seat_price = Decimal(next(x["price_per_day"] for x in anon.get("/api/v1/extra-services").data
+                                  if x["id"] == baby_seat_id))
+        subtotal = daily * 3 + seat_price * 3
         self.assertEqual(Decimal(res.data["total_price"]), subtotal - subtotal * Decimal("0.10"))
 
-        # 4) ödeme
         pay = cust.post(f"/api/v1/reservations/{rid}/pay", {
             "method": "card", "card_number": "4242424242424242", "card_expiry": "12/99", "card_cvv": "123"},
             format="json")
         self.assertEqual(pay.status_code, 200, pay.content)
         self.assertEqual(pay.data["amount"], res.data["total_price"])
 
-        # 5) personel: onayla -> teslim et -> iade al
         staff, _ = self.login("staff@example.com", "Staff12345!")
         self.assertEqual(staff.post(f"/api/v1/reservations/{rid}/approve").data["status"], "approved")
-        self.assertEqual(staff.post(f"/api/v1/reservations/{rid}/deliver").data["status"], "delivered")
+        delivered = staff.post(f"/api/v1/reservations/{rid}/deliver", {"photos": [image_file()]}, format="multipart")
+        self.assertEqual(delivered.data["status"], "delivered")
+        self.assertEqual(len(delivered.data["photos"]), 1)
         km_before = anon.get(f"/api/v1/vehicles/{vehicle['id']}").data["mileage"]
-        done = staff.post(f"/api/v1/reservations/{rid}/return", {"return_km": km_before + 450, "damage_note": "Yok"},
-                          format="json")
+        done = staff.post(f"/api/v1/reservations/{rid}/return", {"return_km": km_before + 450, "damage_note": "Yok",
+                                                                  "photos": [image_file()]},
+                          format="multipart")
         self.assertEqual(done.data["status"], "completed")
         self.assertTrue(done.data["is_paid"])
         after = anon.get(f"/api/v1/vehicles/{vehicle['id']}").data
         self.assertEqual(after["status"], "available")
-        self.assertEqual(after["mileage"], km_before + 450)  # iade, aracın kilometresini günceller
+        self.assertEqual(after["mileage"], km_before + 450)
 
-        # 6) müşteri yorum yapar; araç puanı güncellenir; ikinci yorum reddedilir
         review = cust.post(f"/api/v1/vehicles/{vehicle['id']}/reviews", {"rating": 5, "comment": "Harika"},
                            format="json")
         self.assertEqual(review.status_code, 201, review.content)
@@ -98,16 +104,13 @@ class FullFlowTests(TestCase):
         self.assertEqual(anon.get(f"/api/v1/vehicles/{vehicle['id']}").data["avg_rating"], 5.0)
         self.assertEqual(anon.get(f"/api/v1/vehicles/{vehicle['id']}/reviews").data["count"], 1)
 
-        # 7) admin paneli: gelir ve en çok kiralanan araç
         admin, _ = self.login("admin@example.com", "Admin12345!")
         dash = admin.get("/api/v1/admin/dashboard").data
         self.assertEqual(Decimal(dash["monthly_revenue"]), Decimal(res.data["total_price"]))
-        # Seed'deki demo yorumların tamamlanmış kiralamaları da sayılır; bizim araç listede olmalı
         top = {t["id"]: t["rental_count"] for t in dash["top_rented_vehicles"]}
-        self.assertEqual(top.get(vehicle["id"]), 1)
+        self.assertEqual(top.get(vehicle["id"]), rentals_before + 1)
         self.assertEqual(Coupon.objects.get(code="HOSGELDIN10").used_count, 1)
 
-        # 8) çıkış: refresh token artık kullanılamaz
         self.assertEqual(cust.post("/api/v1/auth/logout", {"refresh": tokens["refresh"]}, format="json").status_code,
                          204)
         self.assertEqual(anon.post("/api/v1/auth/refresh", {"refresh": tokens["refresh"]}, format="json").status_code,
@@ -115,7 +118,6 @@ class FullFlowTests(TestCase):
 
     def test_seed_is_idempotent_and_users_work(self):
         call_command("seed", verbosity=0)
-        # Giriş yapılabilen 3 hesap + parolasız demo yorumcular; tekrar çalıştırınca çoğalmaz
         before = User.objects.count()
         call_command("seed", verbosity=0)
         self.assertEqual(User.objects.count(), before)
@@ -135,7 +137,6 @@ class SchemaTests(TestCase):
         for p in ("/api/v1/auth/login", "/api/v1/vehicles/available", "/api/v1/reservations/quote",
                   "/api/v1/reservations/{id}/pay", "/api/v1/admin/dashboard", "/api/v1/contact"):
             self.assertIn(p, paths)
-        # her işlemin özeti (summary) olmalı
         missing = [(p, m) for p, ops in paths.items() for m, op in ops.items()
                    if isinstance(op, dict) and not op.get("summary")]
         self.assertEqual(missing, [])

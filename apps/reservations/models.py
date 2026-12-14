@@ -53,10 +53,7 @@ class Reservation(models.Model):
         COMPLETED = "completed", "Tamamlandı"
         CANCELLED = "cancelled", "İptal"
 
-    # Araç/şube müsaitlik ve silme kontrollerinde "aktif" sayılan durumlar.
     ACTIVE_STATUSES = ("pending", "approved", "delivered")
-    # Aracı gerçekten tutan durumlar: tarih çakışması yalnızca bunlara karşı denetlenir.
-    # (Beklemede olan talep aracı bloke etmez; personel onaylarken çakışma yeniden denetlenir.)
     BLOCKING_STATUSES = ("approved", "delivered")
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="reservations")
@@ -107,8 +104,6 @@ class ReservationExtra(models.Model):
 
 
 class Payment(models.Model):
-    """Ödeme simülasyonu: gerçek kart verisi saklanmaz."""
-
     class Status(models.TextChoices):
         SUCCESS = "success", "Başarılı"
         FAILED = "failed", "Başarısız"
@@ -130,29 +125,21 @@ class Payment(models.Model):
         constraints = [models.CheckConstraint(condition=Q(amount__gt=0), name="payment_amount_gt_0")]
 
 
-class CorporateQuoteRequest(models.Model):
-    """Kurumsal kiralama sayfasından gelen B2B filo teklif talepleri."""
+class ReservationPhoto(models.Model):
+    class Stage(models.TextChoices):
+        DELIVERY = "delivery", "Teslim"
+        RETURN = "return", "İade"
 
-    class Status(models.TextChoices):
-        PENDING = "pending", "İnceleniyor"
-        CONTACTED = "contacted", "Teklif İletildi"
-        CLOSED = "closed", "Tamamlandı"
-
-    company_name = models.CharField("şirket / kurum adı", max_length=150)
-    contact_name = models.CharField("yetkili adı soyadı", max_length=120)
-    email = models.EmailField("kurumsal e-posta")
-    phone = models.CharField("telefon numarası", max_length=30)
-    vehicle_count = models.CharField("araç sayısı", max_length=20, default="2-5")
-    rental_duration = models.CharField("kiralama süresi", max_length=20, default="6-12")
-    selected_package = models.CharField("seçilen paket", max_length=100, blank=True, default="")
-    notes = models.TextField("ek notlar", blank=True, default="")
-    status = models.CharField("durum", max_length=20, choices=Status.choices, default=Status.PENDING, db_index=True)
-    created_at = models.DateTimeField("oluşturulma tarihi", auto_now_add=True)
+    reservation = models.ForeignKey(Reservation, on_delete=models.CASCADE, related_name="photos")
+    stage = models.CharField("aşama", max_length=10, choices=Stage.choices)
+    image = models.ImageField("fotoğraf", upload_to="reservations/%Y/%m/")
+    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL,
+                                    related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ["-created_at"]
-        verbose_name = "Kurumsal Teklif Talebi"
-        verbose_name_plural = "Kurumsal Teklif Talepleri"
+        ordering = ["stage", "created_at", "id"]
+        indexes = [models.Index(fields=["reservation", "stage"])]
 
     def __str__(self):
-        return f"{self.company_name} ({self.vehicle_count} araç - {self.rental_duration} ay)"
+        return f"#{self.reservation_id} {self.get_stage_display()} fotoğrafı"

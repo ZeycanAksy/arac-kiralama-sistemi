@@ -13,7 +13,6 @@ function Group({ title, children }) {
   )
 }
 
-/** Tek seçimli radyo grubu; "Tümü" seçeneği filtreyi kaldırır */
 function RadioGroup({ name, value, options, onChange, allLabel = 'Tümü' }) {
   const items = [{ value: '', label: allLabel }, ...options]
   return (
@@ -35,10 +34,6 @@ function RadioGroup({ name, value, options, onChange, allLabel = 'Tümü' }) {
   )
 }
 
-/**
- * Filtre paneli (masaüstünde kenar çubuğu, mobilde çekmece içinde kullanılır).
- * categories: backend'den gelen kategori listesi
- */
 export default function VehicleFilters({ filters, categories = [], onChange, onClear }) {
   const count = activeFilterCount(filters)
   const priceValue = {

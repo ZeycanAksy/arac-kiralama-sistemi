@@ -12,7 +12,7 @@ def _active(qs):
 def delete_vehicle(vehicle):
     if _active(Reservation.objects.filter(vehicle=vehicle)).exists():
         raise ConflictError("Bu aracın aktif rezervasyonu olduğu için silinemez.")
-    vehicle.delete()  # geçmiş rezervasyon varsa PROTECT -> ProtectedError -> 409
+    vehicle.delete()
 
 
 @transaction.atomic

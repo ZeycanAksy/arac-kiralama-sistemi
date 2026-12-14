@@ -2,10 +2,6 @@ import { Link } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '../../utils/cn'
 
-/**
- * İç sayfaların ortak başlık bandı: açık gri zemin, kırıntı yolu, H1 ve açıklama.
- * Ana sayfadaki hero ile aynı 1200px konteyner ve aynı tipografi kullanılır; böylece tüm sayfalar aynı ailedendir.
- */
 export default function PageBanner({ title, description, breadcrumbs, actions, className, children }) {
   return (
     <div className={cn('border-b border-border bg-surface', className)}>

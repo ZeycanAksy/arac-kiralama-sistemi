@@ -1,6 +1,5 @@
 import { fromApiDate } from './format'
 
-/** URL'deki filtrelerden (API biçimi, string) arama formunun başlangıç değerleri */
 export function searchDefaults(initial = {}) {
   const pickup = initial.pickup_branch ?? ''
   const ret = initial.return_branch ?? ''

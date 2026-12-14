@@ -2,7 +2,7 @@ import {
   Building2,
   CalendarCheck,
   CarFront,
-  CheckCircle2,
+  CarTaxiFront,
   ClipboardCheck,
   Gauge,
   Inbox,
@@ -13,6 +13,7 @@ import {
   Tag,
   Ticket,
   Users,
+  Wallet,
 } from 'lucide-react'
 import { ROUTES } from '../utils/constants'
 
@@ -22,8 +23,21 @@ export const STAFF_MENU = [
   { to: ROUTES.STAFF_OPERATIONS, label: 'Teslim ve İade', icon: ClipboardCheck },
 ]
 
+export const MANAGER_MENU = [
+  { to: ROUTES.MANAGER, label: 'Şube Özeti', icon: Gauge, end: true },
+  { to: ROUTES.MANAGER_RESERVATIONS, label: 'Rezervasyonlar', icon: CalendarCheck },
+  { to: ROUTES.MANAGER_MESSAGES, label: 'Mesajlar', icon: MessageSquare },
+  { to: ROUTES.MANAGER_APPLICATIONS, label: 'Araç Başvuruları', icon: CarTaxiFront },
+]
+
+export const OWNER_MENU = [
+  { to: ROUTES.OWNER, label: 'Kazanç Özeti', icon: Wallet, end: true },
+  { to: ROUTES.OWNER_APPLICATIONS, label: 'Başvurularım', icon: ClipboardCheck, end: true },
+  { to: ROUTES.OWNER_NEW_APPLICATION, label: 'Yeni Araç Ekle', icon: PackagePlus },
+  { to: ROUTES.OWNER_RENTALS, label: 'Kiralamalar', icon: CalendarCheck },
+]
+
 export const ADMIN_MENU = [
-  { to: ROUTES.ADMIN_APPROVALS, label: 'Firma & Araç Onayları', icon: CheckCircle2 },
   { to: ROUTES.ADMIN, label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: ROUTES.ADMIN_VEHICLES, label: 'Araçlar', icon: CarFront },
   { to: ROUTES.ADMIN_CATEGORIES, label: 'Kategoriler', icon: Tag },

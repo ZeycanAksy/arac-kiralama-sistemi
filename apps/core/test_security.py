@@ -1,4 +1,3 @@
-"""Faz 6: hata biçimi, bilgi sızdırmama ve güvenlik denetimleri."""
 import os
 import subprocess
 import sys
@@ -87,7 +86,7 @@ class ErrorFormatTests(SecurityBase):
         body = assert_unified(self, res, 500, "server_error")
         self.assertNotIn("SECRET-DB-PASSWORD", res.content.decode())
         self.assertEqual(body["detail"], "Sunucuda beklenmeyen bir hata oluştu.")
-        self.assertIn("SECRET-DB-PASSWORD", "\n".join(logs.output))  # ayrıntı yalnızca log'da
+        self.assertIn("SECRET-DB-PASSWORD", "\n".join(logs.output))
 
     def test_integrity_error_maps_to_409(self):
         self.client.force_authenticate(self.admin)
@@ -112,7 +111,7 @@ class InjectionAndInputTests(SecurityBase):
                                             "start": "2099-01-01", "end": "2099-01-05"})
                 self.assertIn(res.status_code, (200, 400), (p, url, res.status_code))
                 self.assertLess(res.status_code, 500)
-        self.assertEqual(Vehicle.objects.count(), 1)  # tablo duruyor
+        self.assertEqual(Vehicle.objects.count(), 1)
         self.assertEqual(self.client.get("/api/v1/vehicles", {"search": "' OR '1'='1"}).data["count"], 0)
 
     def test_login_with_injection_fails_cleanly(self):
@@ -245,8 +244,6 @@ class HeadersAndCorsTests(SecurityBase):
 
 
 class ProdSettingsTests(SimpleTestCase):
-    """Prod ayarları hatalı yapılandırmada açılmamalı (fail fast)."""
-
     def run_prod(self, **env):
         base = {k: v for k, v in os.environ.items()}
         base.update({"DJANGO_SETTINGS_MODULE": "config.settings.prod", "DATABASE_URL": "sqlite:///x.sqlite3"})

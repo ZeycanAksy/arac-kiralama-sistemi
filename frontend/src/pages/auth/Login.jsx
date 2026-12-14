@@ -8,32 +8,15 @@ import AuthShell from '../../components/auth/AuthShell'
 import { Button, Input, Seo } from '../../components/ui'
 import { useAuth } from '../../hooks/useAuth'
 import { loginSchema } from '../../schemas/auth'
-import { ROLES, ROUTES } from '../../utils/constants'
+import { resendVerification } from '../../api/auth'
+import { ROUTES, verifyEmailPath } from '../../utils/constants'
 import { handleApiError, parseApiError } from '../../utils/errors'
 import { fullName } from '../../utils/format'
 
-function getDefaultRouteForRole() {
-  return ROUTES.VEHICLES || '/'
-}
-
-function isPathAllowedForRole(pathname, role) {
-  if (!pathname || pathname === ROUTES.LOGIN || pathname === ROUTES.REGISTER) return false
-  if (pathname.startsWith('/yonetim')) {
-    return role === ROLES.ADMIN || role === ROLES.STAFF
-  }
-  if (pathname.startsWith('/firma')) {
-    return role === ROLES.COMPANY_OWNER
-  }
-  if (pathname.startsWith('/rezervasyonlarim')) {
-    return role === ROLES.CUSTOMER
-  }
-  return true
-}
-
 export default function Login() {
   const { login } = useAuth()
-  const location = useLocation()
   const navigate = useNavigate()
+  const location = useLocation()
   const [formError, setFormError] = useState('')
   const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(loginSchema),
@@ -43,19 +26,22 @@ export default function Login() {
   const onSubmit = async (values) => {
     setFormError('')
     try {
-      const user = await login(values.email.trim(), values.password)
-      toast.success(`Hoş geldiniz, ${fullName(user)}`)
-
-      const from = location.state?.from
-      const fromPath = typeof from === 'string' ? from : from?.pathname
-      const target = isPathAllowedForRole(fromPath, user?.role)
-        ? (typeof from === 'string' ? from : `${from.pathname}${from.search || ''}`)
-        : getDefaultRouteForRole()
-
-      navigate(target, { replace: true })
+      const result = await login(values.email.trim(), values.password)
+      if (result.codeRequired) {
+        const { challenge, email, emailSent } = result
+        navigate(ROUTES.LOGIN_CODE, { state: { challenge, email, emailSent, from: location.state?.from } })
+        return
+      }
+      toast.success(`Hoş geldiniz, ${fullName(result)}`)
     } catch (error) {
       const parsed = parseApiError(error)
-      // Yanlış parola ve olmayan hesap için backend aynı mesajı verir; form üstünde göster
+      if (parsed.code === 'email_not_verified') {
+        const email = values.email.trim()
+        const emailSent = await resendVerification(email).then(() => true, () => undefined)
+        toast(parsed.message)
+        navigate(verifyEmailPath(email), { state: { emailSent, from: location.state?.from } })
+        return
+      }
       if (parsed.status === 401 || parsed.status === 429) setFormError(parsed.message)
       else handleApiError(error, { setError, fields: ['email', 'password'] })
     }
@@ -75,12 +61,9 @@ export default function Login() {
           </div>
         )}
         <Input label="E-posta" type="email" autoComplete="email" icon={Mail} placeholder="ornek@mail.com" required {...register('email')} error={errors.email?.message} />
-        <Input label="Parola" type="password" autoComplete="current-password" icon={Lock} required {...register('password')} error={errors.password?.message} />
+        <Input label="Parola" type="password" autoComplete="current-password" icon={Lock} placeholder="Parolanızı girin" required {...register('password')} error={errors.password?.message} />
         <Button type="submit" size="lg" fullWidth loading={isSubmitting}>Giriş Yap</Button>
       </form>
-      <p className="mt-6 rounded-sm bg-surface-alt px-4 py-3 text-xs text-muted">
-        Demo hesabı: <span className="font-mono font-semibold">customer@example.com</span> / <span className="font-mono font-semibold">Customer12345!</span>
-      </p>
     </AuthShell>
   )
 }

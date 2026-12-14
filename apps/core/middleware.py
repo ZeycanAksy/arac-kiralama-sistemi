@@ -1,10 +1,4 @@
 class ApiSecurityHeadersMiddleware:
-    """API yanıtlarına ek güvenlik başlıkları.
-
-    - Kimlik doğrulama/yönetim yanıtları (token, kişisel veri) ara önbelleklerde saklanmasın: no-store
-    - Tarayıcı özelliklerini (kamera, konum...) API'den kapat
-    """
-
     NO_STORE_PREFIXES = ("/api/v1/auth/", "/api/v1/admin/", "/api/v1/reservations")
 
     def __init__(self, get_response):

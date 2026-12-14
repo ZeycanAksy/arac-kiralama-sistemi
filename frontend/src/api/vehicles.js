@@ -10,17 +10,3 @@ export const listExtraServices = () => unwrap(api.get('/extra-services'))
 export const listVehicleReviews = (vehicleId, params = {}) =>
   unwrap(api.get(`/vehicles/${vehicleId}/reviews`, { params: cleanParams(params) }))
 export const createReview = (vehicleId, payload) => unwrap(api.post(`/vehicles/${vehicleId}/reviews`, payload))
-
-// Firma Sahibi araç teklif uçları
-export const listMyProposals = () => unwrap(api.get('/vehicles/my-proposals'))
-export function proposeVehicle(values) {
-  const hasFile = values.image instanceof File
-  let body = values
-  if (hasFile) {
-    body = new FormData()
-    Object.entries(values).forEach(([k, v]) => {
-      if (v !== undefined && v !== null && v !== '') body.append(k, v)
-    })
-  }
-  return unwrap(api.post('/vehicles/propose', body))
-}

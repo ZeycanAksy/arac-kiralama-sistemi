@@ -26,7 +26,6 @@ export function ReviewItem({ review }) {
   )
 }
 
-/** Araç yorumları: sayfalı liste; yükleniyor / boş / hata durumlarıyla */
 export default function ReviewList({ vehicleId }) {
   const [page, setPage] = useState(1)
   const { data, isLoading, isError, error, refetch } = useVehicleReviews(vehicleId, { page, page_size: PAGE_SIZE })

@@ -1,4 +1,3 @@
-"""Frontend için eklenen uçlar: admin mesaj/yorum listeleri ve araç koltuk filtresi."""
 from datetime import date, timedelta
 
 from django.core.cache import cache
@@ -38,7 +37,6 @@ class AdminListsTests(APITestCase):
         return Review.objects.create(user=self.cust, vehicle=res.vehicle, reservation=res, rating=rating,
                                      comment=comment)
 
-    # --- iletişim mesajları ---
     def test_contact_messages_admin_only(self):
         ContactMessage.objects.create(name="Ali", email="ali@x.com", subject="Fiyat", message="Hafta sonu fiyatı?")
         ContactMessage.objects.create(name="Veli", email="veli@x.com", subject="İade", message="İade şartları nedir?")
@@ -50,7 +48,7 @@ class AdminListsTests(APITestCase):
         self.client.force_authenticate(self.admin)
         res = self.client.get(url)
         self.assertEqual(res.data["count"], 2)
-        self.assertEqual(res.data["results"][0]["name"], "Veli")  # en yeni önce
+        self.assertEqual(res.data["results"][0]["name"], "Veli")
         self.assertEqual(self.client.get(url, {"search": "fiyat"}).data["count"], 1)
 
     def test_contact_message_retrieve_and_delete(self):
@@ -64,7 +62,6 @@ class AdminListsTests(APITestCase):
         self.client.force_authenticate(self.admin)
         self.assertEqual(self.client.post("/api/v1/admin/contact-messages", {}, format="json").status_code, 405)
 
-    # --- yorumlar ---
     def test_admin_reviews_list_filters_and_access(self):
         self.review(5, "Harika")
         self.review(2, "Kötü", vehicle=self.van)
@@ -85,18 +82,17 @@ class AdminListsTests(APITestCase):
         for i in range(4):
             self.review(3)
         self.client.force_authenticate(self.admin)
-        with self.assertNumQueries(2):  # sayım + liste
+        with self.assertNumQueries(2):
             self.client.get("/api/v1/admin/reviews")
         rid = Review.objects.first().id
         self.assertEqual(self.client.delete(f"/api/v1/reviews/{rid}").status_code, 204)
 
-    # --- koltuk filtresi ---
     def test_seat_filters_and_ordering(self):
         urls = ("/api/v1/vehicles", "/api/v1/vehicles/available")
         extra = {"start": (date.today() + timedelta(days=3)).isoformat(),
                  "end": (date.today() + timedelta(days=5)).isoformat()}
         for url in urls:
-            ids = lambda params: [v["plate"] for v in self.client.get(url, {**extra, **params}).data["results"]]  # noqa: E731
+            ids = lambda params: [v["plate"] for v in self.client.get(url, {**extra, **params}).data["results"]]
             self.assertEqual(ids({"min_seats": 7}), ["34 VAN 777"])
             self.assertEqual(ids({"seats": 5}), ["34 AAA 111"])
             self.assertEqual(len(ids({"min_seats": 5})), 2)

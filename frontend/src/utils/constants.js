@@ -4,28 +4,18 @@ export const APP_NAME = BRAND.name
 
 export const ROLES = Object.freeze({
   CUSTOMER: 'customer',
-  COMPANY_OWNER: 'company_owner',
+  OWNER: 'owner',
   STAFF: 'staff',
+  MANAGER: 'manager',
   ADMIN: 'admin',
 })
 
 export const ROLE_LABELS = {
   [ROLES.CUSTOMER]: 'Müşteri',
-  [ROLES.COMPANY_OWNER]: 'Firma Sahibi',
+  [ROLES.OWNER]: 'Araç Sahibi',
   [ROLES.STAFF]: 'Personel',
+  [ROLES.MANAGER]: 'Şube Yöneticisi',
   [ROLES.ADMIN]: 'Yönetici',
-}
-
-export const APPROVAL_STATUS = Object.freeze({
-  PENDING: 'pending',
-  APPROVED: 'approved',
-  REJECTED: 'rejected',
-})
-
-export const APPROVAL_STATUS_LABELS = {
-  [APPROVAL_STATUS.PENDING]: 'Onay Bekliyor',
-  [APPROVAL_STATUS.APPROVED]: 'Onaylandı',
-  [APPROVAL_STATUS.REJECTED]: 'Reddedildi',
 }
 
 export const RESERVATION_STATUS = Object.freeze({
@@ -97,7 +87,9 @@ export const ROUTES = Object.freeze({
   VEHICLES: '/araclar',
   vehicle: (id) => `/araclar/${id}`,
   LOGIN: '/giris',
+  LOGIN_CODE: '/giris/kod',
   REGISTER: '/kayit',
+  VERIFY_EMAIL: '/eposta-dogrula',
   ABOUT: '/hakkimizda',
   CONTACT: '/iletisim',
   FAQ: '/sss',
@@ -106,14 +98,21 @@ export const ROUTES = Object.freeze({
   PRIVACY: '/gizlilik',
   booking: (vehicleId) => `/rezervasyon/${vehicleId}`,
   MY_RESERVATIONS: '/hesabim/rezervasyonlarim',
-  myReservation: (id) => `/hesabim/rezervasyonlarim/${id}`,
+  myReservation: (id) => `/hesabim/rezervasyonlar/${id}`,
   PROFILE: '/hesabim/profil',
-  COMPANY: '/firma',
   STAFF: '/personel',
   STAFF_PENDING: '/personel/bekleyenler',
   STAFF_OPERATIONS: '/personel/islemler',
+  MANAGER: '/sube',
+  MANAGER_RESERVATIONS: '/sube/rezervasyonlar',
+  MANAGER_MESSAGES: '/sube/mesajlar',
+  MANAGER_APPLICATIONS: '/sube/arac-basvurulari',
+  OWNER_PROGRAM: '/aracini-kiraya-ver',
+  OWNER: '/arac-sahibi',
+  OWNER_APPLICATIONS: '/arac-sahibi/basvurular',
+  OWNER_NEW_APPLICATION: '/arac-sahibi/basvurular/yeni',
+  OWNER_RENTALS: '/arac-sahibi/kiralamalar',
   ADMIN: '/yonetim',
-  ADMIN_APPROVALS: '/yonetim/onaylar',
   ADMIN_VEHICLES: '/yonetim/araclar',
   ADMIN_CATEGORIES: '/yonetim/kategoriler',
   ADMIN_BRANCHES: '/yonetim/subeler',
@@ -126,13 +125,15 @@ export const ROUTES = Object.freeze({
   FORBIDDEN: '/403',
 })
 
-/** Giriş sonrası rolün ana sayfası */
 export const homeForRole = (role) => {
-  if (role === ROLES.ADMIN) return ROUTES.ADMIN_APPROVALS
-  if (role === ROLES.COMPANY_OWNER) return ROUTES.COMPANY
+  if (role === ROLES.ADMIN) return ROUTES.ADMIN
   if (role === ROLES.STAFF) return ROUTES.STAFF
+  if (role === ROLES.MANAGER) return ROUTES.MANAGER
+  if (role === ROLES.OWNER) return ROUTES.OWNER
   return ROUTES.HOME
 }
+
+export const verifyEmailPath = (email) => `${ROUTES.VERIFY_EMAIL}?email=${encodeURIComponent(email)}`
 
 export const PAGE_SIZE = 12
 
@@ -142,3 +143,31 @@ export const DRIVER_AGE_OPTIONS = [
   { value: '25', label: '25 - 29 yaş' },
   { value: '30', label: '30 - 65 yaş' },
 ]
+
+export const APPLICATION_STATUS = Object.freeze({
+  PENDING: 'pending',
+  APPROVED: 'approved',
+  REJECTED: 'rejected',
+  WITHDRAWN: 'withdrawn',
+})
+
+export const APPLICATION_STATUS_LABELS = {
+  [APPLICATION_STATUS.PENDING]: 'İncelemede',
+  [APPLICATION_STATUS.APPROVED]: 'Onaylandı',
+  [APPLICATION_STATUS.REJECTED]: 'Reddedildi',
+  [APPLICATION_STATUS.WITHDRAWN]: 'Geri çekildi',
+}
+
+export const APPLICATION_STATUS_TONES = {
+  [APPLICATION_STATUS.PENDING]: 'warning',
+  [APPLICATION_STATUS.APPROVED]: 'success',
+  [APPLICATION_STATUS.REJECTED]: 'danger',
+  [APPLICATION_STATUS.WITHDRAWN]: 'neutral',
+}
+
+export const TRANSMISSION_OPTIONS = toOptions(TRANSMISSION_LABELS)
+export const FUEL_OPTIONS = toOptions(FUEL_LABELS)
+export const BODY_TYPE_OPTIONS = toOptions(BODY_TYPE_LABELS)
+
+export const MAX_PHOTOS = 8
+export const MAX_PHOTO_MB = 5

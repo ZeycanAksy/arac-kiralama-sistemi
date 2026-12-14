@@ -8,10 +8,8 @@ import { controlClass, describedBy } from './fieldStyles'
 
 registerLocale('tr', tr)
 
-// Açılır pencere body'deki #datepicker-portal içine çizilir: Modal / kaydırılan alanlarda kırpılmaz
 const PORTAL_ID = 'datepicker-portal'
 
-/** Tek tarih alanı. Değer: Date | null (API'ye gönderirken utils/format.toApiDate kullanın). */
 const DatePicker = forwardRef(function DatePicker(
   { label, error, hint, required, className, id: idProp, value, onChange, minDate, maxDate, placeholder = 'gg.aa.yyyy', disabled, selectsStart, selectsEnd, startDate, endDate, name, onBlur, ...pickerProps },
   ref,
@@ -42,7 +40,7 @@ const DatePicker = forwardRef(function DatePicker(
           portalId={PORTAL_ID}
           popperPlacement="bottom-start"
           autoComplete="off"
-          strictParsing // klavyeyle yazarken yalnızca biçim tamamlanınca okunur ("15.03.1" -> 0001 yılı hatasını önler)
+          strictParsing
           showPopperArrow={false}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy(id, error, hint)}

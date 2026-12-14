@@ -6,16 +6,16 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.permissions import IsAdmin, IsCustomer, IsOwnerOrStaff, IsStaff
+from apps.accounts.permissions import IsAdmin, IsBranchManager, IsCustomer, IsOwnerOrStaff, IsStaff
 from apps.core.exceptions import ConflictError
 
 from . import selectors, services
 from .filters import ReservationFilter
-from .models import CorporateQuoteRequest, Coupon, ExtraService, Reservation
-from .serializers import (CorporateQuoteRequestSerializer, CouponSerializer, CouponValidateSerializer,
-                          ExtraServiceSerializer, PaymentInputSerializer, PaymentSerializer,
-                          QuoteInputSerializer, QuoteOutputSerializer, RejectSerializer,
-                          ReservationSerializer, ReservationUpdateSerializer, ReturnSerializer)
+from .models import Coupon, ExtraService, Reservation
+from .serializers import (CouponSerializer, CouponValidateSerializer, DeliverSerializer, ExtraServiceSerializer,
+                          PaymentInputSerializer, PaymentSerializer, QuoteInputSerializer,
+                          QuoteOutputSerializer, RejectSerializer, ReservationSerializer,
+                          ReservationUpdateSerializer, ReturnSerializer)
 
 
 @extend_schema_view(
@@ -57,16 +57,14 @@ def _quote_response(quote):
 @extend_schema(tags=["Reservations"])
 class ReservationViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin,
                          mixins.UpdateModelMixin, viewsets.GenericViewSet):
-    """Müşteri yalnızca kendi rezervasyonlarını görür/değiştirir; Staff/Admin hepsini."""
-
     serializer_class = ReservationSerializer
     filterset_class = ReservationFilter
     ordering_fields = ["created_at", "start_date", "total_price"]
     search_fields = []
-    http_method_names = ["get", "post", "patch", "head", "options"]  # PUT/DELETE yok
+    http_method_names = ["get", "post", "patch", "head", "options"]
 
     def get_queryset(self):
-        if getattr(self, "swagger_fake_view", False):  # şema üretimi sırasında kullanıcı yok
+        if getattr(self, "swagger_fake_view", False):
             return Reservation.objects.none()
         return selectors.reservation_queryset(self.request.user)
 
@@ -76,8 +74,8 @@ class ReservationViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.
         if self.action in ("approve", "reject", "deliver", "return_vehicle"):
             return [IsStaff()]
         if self.action in ("retrieve", "partial_update", "cancel", "pay"):
-            return [IsAuthenticated(), IsOwnerOrStaff()]  # nesne düzeyi: sahibi ya da personel
-        return [IsAuthenticated()]  # list, quote
+            return [IsAuthenticated(), IsOwnerOrStaff()]
+        return [IsAuthenticated()]
 
     def _fresh(self, pk):
         return Response(ReservationSerializer(selectors.reservation_queryset().get(pk=pk),
@@ -156,27 +154,30 @@ class ReservationViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.
         services.reject(self.get_object().pk, body.validated_data["reason"])
         return self._fresh(pk)
 
-    @extend_schema(summary="Teslim et", request=None, responses=ReservationSerializer,
-                   description="Yetki: Staff/Admin. Onaylandı -> Teslim Edildi; araç 'Kirada' olur.")
+    @extend_schema(summary="Teslim et", request={"multipart/form-data": DeliverSerializer}, responses=ReservationSerializer,
+                   description="Yetki: Staff/Admin. Onaylandı -> Teslim Edildi; araç 'Kirada' olur. "
+                               "Aracın en az bir fotoğrafı (photos, multipart) zorunludur.")
     @action(detail=True, methods=["post"])
     def deliver(self, request, pk=None):
-        services.deliver(self.get_object().pk)
+        body = DeliverSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        services.deliver(self.get_object().pk, photos=body.validated_data["photos"], by=request.user)
         return self._fresh(pk)
 
-    @extend_schema(summary="İade al", request=ReturnSerializer, responses=ReservationSerializer,
+    @extend_schema(summary="İade al", request={"multipart/form-data": ReturnSerializer}, responses=ReservationSerializer,
                    description="Yetki: Staff/Admin. Teslim Edildi -> Tamamlandı; kilometre ve hasar notu kaydedilir, "
-                               "araç 'Müsait' olur ve iade şubesine geçer.")
+                               "araç 'Müsait' olur ve iade şubesine geçer. "
+                               "Aracın en az bir fotoğrafı (photos, multipart) zorunludur.")
     @action(detail=True, methods=["post"], url_path="return")
     def return_vehicle(self, request, pk=None):
         body = ReturnSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        services.complete_return(self.get_object().pk, **body.validated_data)
+        services.complete_return(self.get_object().pk, **body.validated_data, by=request.user)
         return self._fresh(pk)
 
-    @extend_schema(summary="Ödeme yap (simülasyon)", request=PaymentInputSerializer, responses={200: PaymentSerializer},
-                   description="Yetki: yalnızca rezervasyon sahibi. Tutar sunucudaki toplam ücrettir. Gerçek kart "
-                               "işlenmez; son 4 hane saklanır. Test: 4242424242424242 başarılı, "
-                               "4000000000000002 reddedilir (400, code=payment_failed).",
+    @extend_schema(summary="Ödeme yap", request=PaymentInputSerializer, responses={200: PaymentSerializer},
+                   description="Yetki: yalnızca rezervasyon sahibi. Tutar sunucudaki toplam ücrettir. Kart numarası ve "
+                               "CVV saklanmaz; yalnızca son 4 hane tutulur. Kart reddedilirse 400 (code=payment_failed).",
                    examples=[OpenApiExample("Kartla", request_only=True, value={
                        "method": "card", "card_number": "4242 4242 4242 4242", "card_expiry": "12/30",
                        "card_cvv": "123"}), OpenApiExample("Şubede nakit", request_only=True,
@@ -193,6 +194,67 @@ class ReservationViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.
         return Response(PaymentSerializer(payment).data)
 
 
+@extend_schema_view(
+    list=extend_schema(summary="Şubemin rezervasyonları",
+                       description="Yetki: Şube yöneticisi (yalnızca kendi şubesinden alınan VEYA şubesine iade "
+                                   "edilecek rezervasyonlar) veya Admin (tümü). Filtre: status, vehicle, user, "
+                                   "start_from, start_to, end_from, end_to. Sıralama: created_at, start_date."),
+    retrieve=extend_schema(summary="Rezervasyon detayı (şube)", description="Yetki: Şube yöneticisi; başka şubeninki 404."),
+)
+@extend_schema(tags=["Branch manager"])
+class ManagerReservationViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
+    serializer_class = ReservationSerializer
+    permission_classes = [IsBranchManager]
+    filterset_class = ReservationFilter
+    ordering_fields = ["created_at", "start_date", "total_price"]
+    ordering = ["-created_at"]
+    search_fields = []
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Reservation.objects.none()
+        return selectors.reservation_queryset(self.request.user).order_by("-created_at", "-id")
+
+    def _fresh(self, pk):
+        return Response(ReservationSerializer(selectors.reservation_queryset().get(pk=pk),
+                                              context=self.get_serializer_context()).data)
+
+    @extend_schema(summary="Onayla (şube)", request=None, responses=ReservationSerializer,
+                   description="Beklemede -> Onaylandı. Tarihler çakışıyorsa 409.")
+    @action(detail=True, methods=["post"])
+    def approve(self, request, pk=None):
+        services.approve(self.get_object().pk)
+        return self._fresh(pk)
+
+    @extend_schema(summary="Reddet (şube)", request=RejectSerializer, responses=ReservationSerializer,
+                   description="Beklemede -> İptal; gerekçe müşteriye gösterilir.")
+    @action(detail=True, methods=["post"])
+    def reject(self, request, pk=None):
+        body = RejectSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        services.reject(self.get_object().pk, body.validated_data["reason"])
+        return self._fresh(pk)
+
+    @extend_schema(summary="Teslim et (şube)", request={"multipart/form-data": DeliverSerializer}, responses=ReservationSerializer,
+                   description="Onaylandı -> Teslim Edildi; araç 'Kirada' olur. "
+                               "Aracın en az bir fotoğrafı (photos, multipart) zorunludur.")
+    @action(detail=True, methods=["post"])
+    def deliver(self, request, pk=None):
+        body = DeliverSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        services.deliver(self.get_object().pk, photos=body.validated_data["photos"], by=request.user)
+        return self._fresh(pk)
+
+    @extend_schema(summary="İade al (şube)", request={"multipart/form-data": ReturnSerializer}, responses=ReservationSerializer,
+                   description="Teslim Edildi -> Tamamlandı; kilometre, hasar notu ve fotoğraflar kaydedilir.")
+    @action(detail=True, methods=["post"], url_path="return")
+    def return_vehicle(self, request, pk=None):
+        body = ReturnSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        services.complete_return(self.get_object().pk, **body.validated_data, by=request.user)
+        return self._fresh(pk)
+
+
 @extend_schema(tags=["Coupons"])
 class CouponValidateView(APIView):
     permission_classes = [IsAuthenticated]
@@ -205,16 +267,16 @@ class CouponValidateView(APIView):
         body.is_valid(raise_exception=True)
         try:
             coupon = services.get_valid_coupon(body.validated_data["code"])
-        except ValidationError as exc:  # alan adı istemcinin gönderdiği "code" olsun
+        except ValidationError as exc:
             raise ValidationError({"code": exc.detail["coupon_code"]})
         data = CouponSerializer(coupon).data
         for k in ("usage_limit", "used_count", "is_active"):
-            data.pop(k)  # müşteriye iç bilgi gösterilmez
+            data.pop(k)
         return Response(data)
 
 
 @extend_schema_view(
-    list=extend_schema(summary="Kupon listesi", description="Herkese açık. Admin dışındakiler yalnızca aktifleri görür."),
+    list=extend_schema(summary="Kupon listesi", description="Yetki: Admin."),
     retrieve=extend_schema(summary="Kupon detayı", description="Yetki: Admin."),
     create=extend_schema(summary="Kupon oluştur", description="Yetki: Admin. Yüzde indirim en fazla 100."),
     update=extend_schema(summary="Kupon güncelle (tam)", description="Yetki: Admin."),
@@ -223,46 +285,14 @@ class CouponValidateView(APIView):
 )
 @extend_schema(tags=["Coupons"])
 class CouponViewSet(viewsets.ModelViewSet):
-    """Listeleme herkese açık (aktifler); oluşturma/güncelleme/silme yalnızca Admin."""
-
+    queryset = Coupon.objects.all().order_by("-valid_to")
     serializer_class = CouponSerializer
-
-    def get_permissions(self):
-        return [AllowAny()] if self.action == "list" else [IsAdmin()]
-
-    def get_queryset(self):
-        qs = Coupon.objects.all().order_by("-valid_to")
-        user = self.request.user
-        if not (user.is_authenticated and user.role == "admin"):
-            qs = qs.filter(is_active=True)
-        return qs
+    permission_classes = [IsAdmin]
 
     def perform_destroy(self, instance):
         if instance.reservations.exists():
             raise ConflictError("Rezervasyonlarda kullanılmış kupon silinemez; pasife alın.")
         instance.delete()
-
-
-@extend_schema_view(
-    create=extend_schema(summary="Kurumsal teklif talebi gönder", description="Herkese açık."),
-    list=extend_schema(summary="Kurumsal teklif talepleri listesi", description="Yetki: Staff/Admin."),
-    retrieve=extend_schema(summary="Kurumsal teklif detayı", description="Yetki: Staff/Admin."),
-    partial_update=extend_schema(summary="Kurumsal teklif güncelle", description="Yetki: Staff/Admin."),
-    destroy=extend_schema(summary="Kurumsal teklif sil", description="Yetki: Staff/Admin."),
-)
-@extend_schema(tags=["Corporate quotes"])
-class CorporateQuoteRequestViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin,
-                                   mixins.UpdateModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
-    """Kurumsal teklif formu herkese açık; listeleme/güncelleme/silme Staff/Admin."""
-
-    queryset = CorporateQuoteRequest.objects.all().order_by("-created_at")
-    serializer_class = CorporateQuoteRequestSerializer
-    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
-
-    def get_permissions(self):
-        if self.action == "create":
-            return [AllowAny()]
-        return [IsStaff()]
 
 
 @extend_schema(tags=["Admin"])

@@ -24,7 +24,6 @@ export function Badge({ tone = 'neutral', className, children, dot = false }) {
   )
 }
 
-/** Renk + metin: durum yalnızca renkle anlatılmaz (erişilebilirlik) */
 export const ReservationStatusBadge = ({ status }) => (
   <Badge tone={RESERVATION_STATUS_TONES[status] ?? 'neutral'} dot>
     {RESERVATION_STATUS_LABELS[status] ?? status}

@@ -3,7 +3,6 @@ import { cn } from '../../utils/cn'
 import { errorMessage } from '../../utils/errors'
 import Button from './Button'
 
-/** Boş liste: neden boş olduğunu ve ne yapılabileceğini söyler */
 export function EmptyState({ icon: Icon = Inbox, title, description, action, className }) {
   return (
     <div className={cn('flex flex-col items-center justify-center rounded-md border border-dashed border-border px-6 py-14 text-center', className)}>
@@ -17,7 +16,6 @@ export function EmptyState({ icon: Icon = Inbox, title, description, action, cla
   )
 }
 
-/** Hata: backend'in {detail} mesajını gösterir, "Tekrar dene" sunar */
 export function ErrorState({ error, title = 'Bir sorun oluştu', message, onRetry, className }) {
   return (
     <div role="alert" className={cn('flex flex-col items-center justify-center rounded-md border border-danger/25 bg-danger-soft px-6 py-12 text-center', className)}>

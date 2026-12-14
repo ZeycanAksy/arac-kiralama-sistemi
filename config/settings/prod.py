@@ -1,10 +1,9 @@
 from django.core.exceptions import ImproperlyConfigured
 
-from .base import *  # noqa
+from .base import *
 
-DEBUG = False  # prod'da her zaman kapalı
+DEBUG = False
 
-# Yanlış yapılandırmayla yayına çıkmayı engelle (fail fast)
 if len(SECRET_KEY) < 40 or SECRET_KEY.startswith("change-me"):
     raise ImproperlyConfigured("Prod için en az 40 karakterlik, rastgele bir SECRET_KEY gerekir.")
 if not ALLOWED_HOSTS or "*" in ALLOWED_HOSTS:

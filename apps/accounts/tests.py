@@ -1,11 +1,16 @@
+import re
+import time
 from datetime import date, timedelta
 from types import SimpleNamespace
 
+from django.core import mail
 from django.core.cache import cache
+from django.test import override_settings
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APITestCase
 
-from .models import User
+from .models import EmailVerificationCode, User
 from .permissions import IsAdmin, IsCustomer, IsOwnerOrStaff, IsStaff
 
 PASSWORD = "Sup3r-Gizli-Parola!"
@@ -27,7 +32,7 @@ def reg_payload(**over):
 
 class AuthTestBase(APITestCase):
     def setUp(self):
-        cache.clear()  # throttle sayaçları testler arası sızmasın
+        cache.clear()
 
     def login(self, email="u@example.com", password=PASSWORD):
         return self.client.post(reverse("auth-login"), {"email": email, "password": password}, format="json")
@@ -129,11 +134,9 @@ class LoginTests(AuthTestBase):
 class TokenFlowTests(AuthTestBase):
     def test_refresh_does_not_share_login_throttle(self):
         tokens = self.auth(make_user())
-        # 5 hatalı giriş giriş kovasını doldurur ...
         for _ in range(5):
             self.client.post(reverse("auth-login"), {"email": "u@example.com", "password": "yanlis"}, format="json")
         self.assertEqual(self.client.post(reverse("auth-login"), {"email": "u@example.com", "password": "x"}, format="json").status_code, 429)
-        # ... ama oturum yenileme etkilenmez
         refresh = tokens["refresh"]
         for _ in range(8):
             res = self.client.post("/api/v1/auth/refresh", {"refresh": refresh}, format="json")
@@ -145,7 +148,7 @@ class TokenFlowTests(AuthTestBase):
         tokens = self.auth(user)
         res = self.client.post("/api/v1/auth/refresh", {"refresh": tokens["refresh"]}, format="json")
         self.assertEqual(res.status_code, 200)
-        new_refresh = res.data["refresh"]  # rotasyon: eskisi artık geçersiz
+        new_refresh = res.data["refresh"]
 
         out = self.client.post("/api/v1/auth/logout", {"refresh": new_refresh}, format="json")
         self.assertEqual(out.status_code, 204)
@@ -193,7 +196,10 @@ class ChangePasswordTests(AuthTestBase):
         tokens = self.auth(user)
         res = self.client.post(self.url, {"old_password": PASSWORD, "new_password": "Yepyeni-Parola-9!"},
                                format="json")
-        self.assertEqual(res.status_code, 204)
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("access", res.data)
+        new_refresh = self.client.post("/api/v1/auth/refresh", {"refresh": res.data["refresh"]}, format="json")
+        self.assertEqual(new_refresh.status_code, 200)
         self.assertEqual(self.login(password="Yepyeni-Parola-9!").status_code, 200)
         r = self.client.post("/api/v1/auth/refresh", {"refresh": tokens["refresh"]}, format="json")
         self.assertEqual(r.status_code, 401)
@@ -234,3 +240,220 @@ class PermissionClassTests(AuthTestBase):
         self.assertTrue(perm.has_object_permission(self.req(owner), None, obj))
         self.assertTrue(perm.has_object_permission(self.req(staff), None, obj))
         self.assertFalse(perm.has_object_permission(self.req(other), None, obj))
+
+
+class EmailVerificationTests(AuthTestBase):
+    def register(self, **over):
+        res = self.client.post("/api/v1/auth/register", reg_payload(**over), format="json")
+        self.assertEqual(res.status_code, 201, res.data)
+        return res
+
+    def last_code(self):
+        return re.search(r"\b(\d{6})\b", mail.outbox[-1].subject).group(1)
+
+    def verify(self, code, email="yeni@example.com"):
+        return self.client.post("/api/v1/auth/verify-email", {"email": email, "code": code}, format="json")
+
+    def wrong(self, code):
+        return f"{(int(code) + 1) % 1_000_000:06d}"
+
+    def test_register_sends_code_and_blocks_login(self):
+        res = self.register()
+        self.assertTrue(res.data["email_sent"])
+        self.assertFalse(res.data["email_verified"])
+        self.assertNotIn("access", res.data)
+        self.assertEqual(len(mail.outbox), 1)
+        msg = mail.outbox[0]
+        self.assertEqual(msg.to, ["yeni@example.com"])
+        self.assertIn(self.last_code(), msg.body)
+        self.assertTrue(msg.alternatives)
+        code = EmailVerificationCode.objects.get(user__email="yeni@example.com").code_hash
+        self.assertNotIn(self.last_code(), code)
+
+        res = self.login("yeni@example.com")
+        self.assertEqual((res.status_code, res.data["code"]), (403, "email_not_verified"))
+        self.assertNotIn("access", res.data)
+
+    def test_wrong_password_still_401_for_unverified(self):
+        self.register()
+        res = self.login("yeni@example.com", "yanlis-parola")
+        self.assertEqual(res.status_code, 401)
+
+    def test_verify_returns_tokens_and_allows_login(self):
+        self.register()
+        res = self.verify(f" {self.last_code()} ")
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertIn("access", res.data)
+        self.assertTrue(res.data["user"]["email_verified"])
+        self.assertFalse(EmailVerificationCode.objects.exists())
+        self.assertEqual(self.login("yeni@example.com").status_code, 200)
+        again = self.verify("123456")
+        self.assertEqual((again.status_code, again.data["code"]), (400, "already_verified"))
+
+    def test_wrong_code_counts_attempts_then_locks(self):
+        self.register()
+        code = self.last_code()
+        for left in (4, 3, 2, 1):
+            res = self.verify(self.wrong(code))
+            self.assertEqual((res.status_code, res.data["code"]), (400, "invalid_code"))
+            self.assertIn(f"{left} deneme", res.data["detail"])
+        self.verify(self.wrong(code))
+        res = self.verify(code)
+        self.assertEqual((res.status_code, res.data["code"]), (400, "too_many_attempts"))
+        self.assertFalse(User.objects.get(email="yeni@example.com").email_verified)
+
+    def test_expired_code(self):
+        self.register()
+        EmailVerificationCode.objects.update(expires_at=timezone.now() - timedelta(seconds=1))
+        res = self.verify(self.last_code())
+        self.assertEqual((res.status_code, res.data["code"]), (400, "code_expired"))
+
+    def test_resend_cooldown_and_new_code_replaces_old(self):
+        self.register()
+        old = self.last_code()
+        url = "/api/v1/auth/resend-verification"
+        res = self.client.post(url, {"email": "yeni@example.com"}, format="json")
+        self.assertEqual((res.status_code, res.data["code"]), (429, "resend_too_soon"))
+        EmailVerificationCode.objects.update(sent_at=timezone.now() - timedelta(minutes=2))
+        res = self.client.post(url, {"email": "yeni@example.com"}, format="json")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(len(mail.outbox), 2)
+        new = self.last_code()
+        if new != old:
+            self.assertEqual(self.verify(old).data["code"], "invalid_code")
+        self.assertEqual(self.verify(new).status_code, 200)
+
+    def test_resend_does_not_reveal_accounts(self):
+        make_user("var@example.com")
+        url = "/api/v1/auth/resend-verification"
+        a = self.client.post(url, {"email": "yok@example.com"}, format="json")
+        b = self.client.post(url, {"email": "var@example.com"}, format="json")
+        self.assertEqual((a.status_code, a.data), (b.status_code, b.data))
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_unknown_email_and_bad_format(self):
+        self.assertEqual(self.verify("123456", "yok@example.com").data["code"], "invalid_code")
+        res = self.verify("12ab")
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("code", res.data["errors"])
+
+    def test_admin_created_users_are_verified(self):
+        self.assertTrue(make_user("p@example.com", role=User.Role.STAFF).email_verified)
+
+
+class TwoStepLoginTests(AuthTestBase):
+    EMAIL = "ali@gmail.com"
+
+    def setUp(self):
+        super().setUp()
+        self.user = make_user(self.EMAIL, first_name="Ali")
+
+    def start(self, password=PASSWORD):
+        return self.client.post(reverse("auth-login"), {"email": self.EMAIL, "password": password}, format="json")
+
+    def last_code(self):
+        return re.search(r"\b(\d{6})\b", mail.outbox[-1].subject).group(1)
+
+    def verify(self, challenge, code):
+        return self.client.post("/api/v1/auth/login/verify", {"challenge": challenge, "code": code}, format="json")
+
+    def test_login_sends_code_instead_of_tokens(self):
+        res = self.start()
+        self.assertEqual(res.status_code, 202)
+        self.assertEqual((res.data["code_required"], res.data["email"], res.data["email_sent"]), (True, self.EMAIL, True))
+        self.assertNotIn("access", res.data)
+        self.assertNotIn("refresh", res.data)
+        msg = mail.outbox[-1]
+        self.assertEqual(msg.to, [self.EMAIL])
+        self.assertIn("giriş kodunuz", msg.subject)
+        self.assertIn(self.last_code(), msg.body)
+
+    def test_code_with_challenge_logs_in_once(self):
+        challenge = self.start().data["challenge"]
+        code = self.last_code()
+        res = self.verify(challenge, code)
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(res.data["user"]["email"], self.EMAIL)
+        me = self.client.get("/api/v1/auth/me", HTTP_AUTHORIZATION=f"Bearer {res.data['access']}")
+        self.assertEqual(me.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertIsNotNone(self.user.last_login)
+        again = self.verify(challenge, code)
+        self.assertEqual((again.status_code, again.data["code"]), (400, "code_expired"))
+
+    def test_wrong_password_sends_nothing(self):
+        res = self.start("yanlis-parola")
+        self.assertEqual(res.status_code, 401)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_code_alone_or_forged_challenge_rejected(self):
+        self.start()
+        code = self.last_code()
+        res = self.verify("sahte.bilet", code)
+        self.assertEqual((res.status_code, res.data["code"]), (400, "login_expired"))
+        res = self.client.post("/api/v1/auth/verify-email", {"email": self.EMAIL, "code": code}, format="json")
+        self.assertEqual(res.data["code"], "already_verified")
+        self.assertNotIn("access", res.data)
+
+    def test_challenge_invalid_after_password_change_or_expiry(self):
+        challenge = self.start().data["challenge"]
+        code = self.last_code()
+        self.user.set_password("Baska-Parola-77!")
+        self.user.save()
+        self.assertEqual(self.verify(challenge, code).data["code"], "login_expired")
+
+    def test_expired_challenge(self):
+        from unittest import mock
+
+        challenge = self.start().data["challenge"]
+        later = time.time() + 16 * 60
+        with mock.patch("django.core.signing.time.time", return_value=later):
+            res = self.verify(challenge, self.last_code())
+        self.assertEqual(res.data["code"], "login_expired")
+
+    def test_attempt_limit(self):
+        challenge = self.start().data["challenge"]
+        code = self.last_code()
+        wrong = f"{(int(code) + 1) % 1_000_000:06d}"
+        for _ in range(5):
+            self.assertEqual(self.verify(challenge, wrong).data["code"], "invalid_code")
+        self.assertEqual(self.verify(challenge, code).data["code"], "too_many_attempts")
+
+    def test_resend_with_challenge(self):
+        challenge = self.start().data["challenge"]
+        old = self.last_code()
+        url = "/api/v1/auth/login/resend"
+        self.assertEqual(self.client.post(url, {"challenge": challenge}, format="json").status_code, 429)
+        EmailVerificationCode.objects.update(sent_at=timezone.now() - timedelta(minutes=2))
+        self.assertEqual(self.client.post(url, {"challenge": challenge}, format="json").status_code, 200)
+        new = self.last_code()
+        if new != old:
+            self.assertEqual(self.verify(challenge, old).data["code"], "invalid_code")
+        self.assertEqual(self.verify(challenge, new).status_code, 200)
+
+    def test_quick_second_login_reuses_valid_code(self):
+        self.start()
+        code = self.last_code()
+        second = self.start()
+        self.assertEqual(second.status_code, 202)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(self.verify(second.data["challenge"], code).status_code, 200)
+
+    def test_reserved_domain_accounts_skip_second_step(self):
+        make_user("personel@example.com", role=User.Role.STAFF)
+        res = self.login("personel@example.com")
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("access", res.data)
+        self.assertEqual(len(mail.outbox), 0)
+
+    @override_settings(LOGIN_CODE_REQUIRED=False)
+    def test_can_be_disabled_by_setting(self):
+        self.assertEqual(self.start().status_code, 200)
+
+    def test_new_registration_then_every_login_needs_code(self):
+        self.client.post("/api/v1/auth/register", reg_payload(email="yeni@gmail.com"), format="json")
+        verified = self.client.post("/api/v1/auth/verify-email",
+                                    {"email": "yeni@gmail.com", "code": self.last_code()}, format="json")
+        self.assertEqual(verified.status_code, 200)
+        res = self.client.post(reverse("auth-login"), {"email": "yeni@gmail.com", "password": PASSWORD}, format="json")
+        self.assertEqual(res.status_code, 202)

@@ -2,7 +2,6 @@ import { AlertTriangle } from 'lucide-react'
 import Button from './Button'
 import Modal from './Modal'
 
-/** Geri alınamaz işlemler (iptal, silme) için onay penceresi */
 export default function ConfirmDialog({
   open,
   onClose,

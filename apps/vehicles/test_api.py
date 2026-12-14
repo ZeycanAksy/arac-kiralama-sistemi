@@ -53,7 +53,6 @@ class VehicleApiTests(APITestCase):
         data.update(over)
         return data
 
-    # --- herkese açık okuma ---
     def test_public_can_list_and_retrieve(self):
         for url in ("/api/v1/vehicles", f"/api/v1/vehicles/{self.v.id}", "/api/v1/categories", "/api/v1/branches",
                     "/api/v1/extra-services"):
@@ -70,7 +69,7 @@ class VehicleApiTests(APITestCase):
                 brand="B", model="M", year=2022, plate=f"34 AB {100 + i}", transmission="manual", fuel="petrol",
                 seats=5, body_type="sedan", daily_price=100, weekly_price=600, monthly_price=2000,
                 category=self.cat, branch=self.branch)
-        with self.assertNumQueries(2):  # sayım + liste (select_related sayesinde N+1 yok)
+        with self.assertNumQueries(2):
             self.client.get("/api/v1/vehicles")
 
     def test_filter_ordering_search(self):
@@ -87,7 +86,6 @@ class VehicleApiTests(APITestCase):
         r = self.client.get("/api/v1/vehicles?search=egea")
         self.assertEqual(r.data["count"], 1)
 
-    # --- yetki ---
     def test_write_requires_admin(self):
         self.assertEqual(self.client.post("/api/v1/vehicles", self.payload(), format="json").status_code, 401)
         for user in (self.cust, self.staff):
@@ -97,7 +95,6 @@ class VehicleApiTests(APITestCase):
             self.assertEqual(self.client.post("/api/v1/categories", {"name": "Z"}, format="json").status_code, 403)
             self.assertEqual(self.client.post("/api/v1/branches", {}, format="json").status_code, 403)
 
-    # --- CRUD ---
     def test_admin_crud_vehicle(self):
         self.as_(self.admin)
         r = self.client.post("/api/v1/vehicles", self.payload(), format="json")
@@ -112,11 +109,11 @@ class VehicleApiTests(APITestCase):
     def test_validation_errors(self):
         self.as_(self.admin)
         cases = {
-            "plate": self.payload(plate="34 abc 123"),          # tekrar (küçük harf de yakalanır)
+            "plate": self.payload(plate="34 abc 123"),
             "daily_price": self.payload(daily_price="0"),
             "year": self.payload(year=1950),
             "seats": self.payload(seats=0),
-            "weekly_price": self.payload(weekly_price="9000.00"),  # 7 x 900 = 6300'den fazla
+            "weekly_price": self.payload(weekly_price="9000.00"),
         }
         for field, data in cases.items():
             r = self.client.post("/api/v1/vehicles", data, format="json")
@@ -132,7 +129,6 @@ class VehicleApiTests(APITestCase):
         self.assertEqual(r.status_code, 201)
         self.assertNotEqual(r.data["id"], 9999)
 
-    # --- kilometre ---
     def test_mileage_is_exposed_and_admin_can_set_it(self):
         self.assertEqual(self.client.get(f"/api/v1/vehicles/{self.v.id}").data["mileage"], 0)
         self.as_(self.admin)
@@ -155,7 +151,6 @@ class VehicleApiTests(APITestCase):
         order = [v["mileage"] for v in self.client.get("/api/v1/vehicles", {"ordering": "mileage"}).data["results"]]
         self.assertEqual(order, sorted(order))
 
-    # --- görsel ---
     def test_image_upload_valid_and_invalid(self):
         self.as_(self.admin)
         good = SimpleUploadedFile("car.png", png_bytes(), content_type="image/png")
@@ -179,7 +174,6 @@ class VehicleApiTests(APITestCase):
                              format="multipart")
         self.assertEqual(r.status_code, 400)
 
-    # --- silme / 409 ---
     def _reserve(self, status):
         today = date.today()
         return Reservation.objects.create(
@@ -203,9 +197,9 @@ class VehicleApiTests(APITestCase):
 
     def test_delete_branch_and_category_conflicts(self):
         self.as_(self.admin)
-        self.assertEqual(self.client.delete(f"/api/v1/branches/{self.branch.id}").status_code, 409)  # aracı var
+        self.assertEqual(self.client.delete(f"/api/v1/branches/{self.branch.id}").status_code, 409)
         self.assertEqual(self.client.delete(f"/api/v1/categories/{self.cat.id}").status_code, 409)
-        self._reserve("pending")  # return_branch = branch2, araç yok ama aktif rezervasyon var
+        self._reserve("pending")
         r = self.client.delete(f"/api/v1/branches/{self.branch2.id}")
         self.assertEqual(r.status_code, 409)
         self.assertIn("aktif rezervasyon", r.data["detail"])
@@ -223,7 +217,6 @@ class VehicleApiTests(APITestCase):
         self.assertEqual(r.status_code, 400)
         self.assertIn("min_age", r.data["errors"])
 
-    # --- ek hizmet ---
     def test_extra_services_visibility_and_write(self):
         ExtraService.objects.create(name="Aktif", price_per_day=50)
         ExtraService.objects.create(name="Pasif", price_per_day=50, is_active=False)

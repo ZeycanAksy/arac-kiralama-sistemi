@@ -1,6 +1,4 @@
-﻿# Yerel PostgreSQL sunucusunu başlatır (bilgisayar yeniden başladıktan sonra bir kez çalıştırın).
-# Kullanım:  powershell -ExecutionPolicy Bypass -File .\scripts\start-db.ps1
-$bin = 'C:\Program Files\PostgreSQL\17\bin'
+﻿$bin = 'C:\Program Files\PostgreSQL\17\bin'
 $data = 'C:\Users\HP\pgdata'
 if ((Test-NetConnection localhost -Port 5432 -WarningAction SilentlyContinue).TcpTestSucceeded) {
     Write-Host 'PostgreSQL zaten çalışıyor (port 5432).'; exit 0

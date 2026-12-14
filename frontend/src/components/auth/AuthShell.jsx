@@ -6,7 +6,6 @@ const PERKS = [
   'Kuponlardan ve kampanyalardan yararlan',
 ]
 
-/** Giriş / kayıt için iki kolonlu iskelet: solda fotoğraflı marka paneli (geniş ekranda), sağda form */
 export default function AuthShell({ title, subtitle, children, footer, wide = false }) {
   return (
     <div className="mx-auto grid min-h-[calc(100vh-10rem)] max-w-site lg:grid-cols-[1fr_1.1fr]">
@@ -22,7 +21,6 @@ export default function AuthShell({ title, subtitle, children, footer, wide = fa
               </li>
             ))}
           </ul>
-          <p className="mt-8 text-sm text-white/80">Demo uygulama · Ödemeler simülasyondur</p>
         </div>
       </aside>
 

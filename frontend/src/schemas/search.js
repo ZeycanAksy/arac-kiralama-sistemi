@@ -2,9 +2,8 @@ import { differenceInCalendarDays, startOfDay } from 'date-fns'
 import { z } from 'zod'
 import { requiredDate } from './helpers'
 
-const MAX_RENTAL_DAYS = 365 // backend ile aynı sınır
+const MAX_RENTAL_DAYS = 365
 
-/** Ana sayfa / araç listesi arama formu. Sunucu doğrulaması yine esastır. */
 export const searchSchema = z
   .object({
     pickup_branch: z.string().min(1, 'Teslim alma şubesini seçin'),
@@ -14,7 +13,6 @@ export const searchSchema = z
       error: 'Başlangıç tarihi geçmişte olamaz',
     }),
     end: requiredDate('Bitiş tarihini seçin'),
-    // Sürücü yaşı aralığının alt sınırı (kategori asgari yaşıyla karşılaştırmak için)
     age: z.string().optional(),
   })
   .superRefine((v, ctx) => {

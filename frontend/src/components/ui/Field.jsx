@@ -1,6 +1,5 @@
 import { cn } from '../../utils/cn'
 
-/** Etiket + hata + ipucu iskeleti (Input, Select, Textarea, DatePicker ortak kullanır) */
 export function Field({ id, label, error, hint, required, children, className }) {
   return (
     <div className={cn('w-full', className)}>

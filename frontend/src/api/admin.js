@@ -8,14 +8,13 @@ export const listAllReservations = (params = {}) =>
 
 export const listUsers = (params = {}) => unwrap(api.get('/admin/users', { params: cleanParams(params) }))
 export const updateUser = (id, payload) => unwrap(api.patch(`/admin/users/${id}`, payload))
-export const approveCompany = (userId, approval_status) =>
-  unwrap(api.patch(`/admin/users/${userId}/company-approval`, { approval_status }))
 
 export const listAllReviews = (params = {}) => unwrap(api.get('/admin/reviews', { params: cleanParams(params) }))
 export const deleteReview = (id) => api.delete(`/reviews/${id}`)
 export const listContactMessages = (params = {}) =>
   unwrap(api.get('/admin/contact-messages', { params: cleanParams(params) }))
 export const deleteContactMessage = (id) => api.delete(`/admin/contact-messages/${id}`)
+export const replyContactMessage = (id, reply) => unwrap(api.post(`/admin/contact-messages/${id}/reply`, { reply }))
 
 function crud(path) {
   return {
@@ -46,6 +45,4 @@ export function saveVehicle(id, values) {
   }
   return unwrap(id ? api.patch(`/vehicles/${id}`, body) : api.post('/vehicles', body))
 }
-export const approveVehicle = (id, approval_status) =>
-  unwrap(api.patch(`/vehicles/${id}/approve`, { approval_status }))
 export const deleteVehicle = (id) => api.delete(`/vehicles/${id}`)

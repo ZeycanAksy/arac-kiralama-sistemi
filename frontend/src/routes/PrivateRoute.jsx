@@ -3,7 +3,6 @@ import { PageSpinner } from '../components/ui'
 import { ROUTES } from '../utils/constants'
 import { useAuth } from '../hooks/useAuth'
 
-/** Giriş yapmamış kullanıcıyı giriş sayfasına yollar; girişten sonra geldiği sayfaya geri döner. */
 export default function PrivateRoute() {
   const { isAuthenticated, isLoading } = useAuth()
   const location = useLocation()

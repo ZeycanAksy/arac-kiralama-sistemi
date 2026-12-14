@@ -7,19 +7,20 @@ import { useAuth } from '../hooks/useAuth'
 import { cn } from '../utils/cn'
 import { ROLE_LABELS, ROUTES } from '../utils/constants'
 import { fullName } from '../utils/format'
-import { ADMIN_MENU, STAFF_MENU } from './panelMenus'
+import { ADMIN_MENU, MANAGER_MENU, OWNER_MENU, STAFF_MENU } from './panelMenus'
 
 const SECTIONS = {
   staff: { title: 'Personel Paneli', menu: STAFF_MENU },
+  manager: { title: 'Şube Paneli', menu: MANAGER_MENU },
+  owner: { title: 'Araç Sahibi Paneli', menu: OWNER_MENU },
   admin: { title: 'Yönetim Paneli', menu: ADMIN_MENU },
 }
 
-/** Personel ve yönetici paneli iskeleti: sol kenar çubuğu + üst bar (mobilde çekmece) */
 export default function PanelLayout({ section = 'admin' }) {
   const { title, menu } = SECTIONS[section]
   const { user, role, logout } = useAuth()
   const { pathname } = useLocation()
-  const [openAt, setOpenAt] = useState(null) // çekmece hangi sayfada açıldıysa orada açık sayılır
+  const [openAt, setOpenAt] = useState(null)
   const open = openAt === pathname
   const setOpen = (value) => setOpenAt(value ? pathname : null)
 
@@ -66,10 +67,8 @@ export default function PanelLayout({ section = 'admin' }) {
 
   return (
     <div className="min-h-screen lg:pl-64">
-      {/* Sabit kenar çubuğu (geniş ekran) */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-border bg-white lg:block">{sidebar}</aside>
 
-      {/* Çekmece (mobil) */}
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-text/50" onClick={() => setOpen(false)} aria-hidden="true" />
@@ -89,6 +88,7 @@ export default function PanelLayout({ section = 'admin' }) {
               <Menu size={22} />
             </button>
             <span className="font-semibold text-text">{title}</span>
+            {user?.branch && <span className="hidden text-sm text-muted sm:inline">· {user.branch.name}</span>}
           </div>
           <div className="text-right text-sm">
             <p className="font-semibold text-text">{fullName(user)}</p>

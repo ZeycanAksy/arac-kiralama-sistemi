@@ -1,10 +1,3 @@
-/**
- * ALTERNATİF VURGU PALETİ: kurumsal mavi.
- * Diğer tüm tokenlar aynı kalır; yalnızca vurgu rengi (primary) değişir.
- *
- * Denemek için adrese ?palette=blue ekleyin (örn. http://localhost:5173/?palette=blue).
- * Kalıcı yapmak için src/index.css içindeki --color-primary* değerlerini bu dosyadaki değerlerle değiştirin.
- */
 :root[data-palette="blue"] {
   --color-primary: #0b5fa5;
   --color-primary-hover: #084b85;

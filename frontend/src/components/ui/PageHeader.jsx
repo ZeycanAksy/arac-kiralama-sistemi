@@ -2,7 +2,6 @@ import { Link } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '../../utils/cn'
 
-/** Sayfa başlığı: kırıntı yolu (breadcrumb), açıklama ve sağda işlem butonları */
 export default function PageHeader({ title, description, breadcrumbs, actions, className }) {
   return (
     <header className={cn('mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between', className)}>

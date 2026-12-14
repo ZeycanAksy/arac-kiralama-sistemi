@@ -17,15 +17,10 @@ function Feature({ icon: Icon, children }) {
   )
 }
 
-/**
- * Sonuç listesindeki yatay araç satırı: solda görsel, ortada bilgiler, sağda fiyat bloğu.
- * query: "?start=...&end=..." (seçilen yolculuk bilgisi). minAge: seçilen sürücü yaşı aralığının alt sınırı.
- */
 function VehicleRow({ vehicle, query = '', driverAge }) {
   const title = `${vehicle.brand} ${vehicle.model}`
   const to = `${ROUTES.vehicle(vehicle.id)}${query}`
   const maintenance = vehicle.status === VEHICLE_STATUS.MAINTENANCE
-  // Sürücü yaşı kategorinin asgari yaşından küçükse seçim kapalı (sunucu da rezervasyonda denetler)
   const tooYoung = driverAge !== undefined && vehicle.category.min_age > driverAge
   const blocked = maintenance || tooYoung
 

@@ -13,7 +13,7 @@ const FLEET = [
   makeVehicle({ id: 2, brand: 'Skoda', model: 'Octavia', mileage: 27600, category: { id: 2, name: 'Konfor', min_age: 21, min_license_years: 2 } }),
   makeVehicle({ id: 3, brand: 'Dacia', model: 'Duster', mileage: 38150, category: { id: 3, name: 'SUV', min_age: 23, min_license_years: 3 } }),
   makeVehicle({ id: 4, brand: 'Mercedes', model: 'C200', mileage: 11200, category: { id: 4, name: 'Premium', min_age: 25, min_license_years: 5 } }),
-  makeVehicle({ id: 9, brand: 'Bilinmeyen', model: 'Araba' }), // kesiti yok: vitrine girmemeli
+  makeVehicle({ id: 9, brand: 'Bilinmeyen', model: 'Araba' }),
 ]
 
 function stubReducedMotion(reduce) {
@@ -51,7 +51,7 @@ describe('FleetShowcase (filo vitrini)', () => {
       expect(await screen.findByRole('heading', { level: 3, name: 'Fiat Egea' })).toBeInTheDocument()
       expect(screen.getByText(/18\.400 km/)).toBeInTheDocument()
       expect(screen.getByRole('link', { name: 'Ekonomi Araçlarını Gör' })).toHaveAttribute('href', '/araclar?category=1')
-      expect(screen.getAllByRole('tab')).toHaveLength(4) // "Bilinmeyen Araba" vitrinde yok
+      expect(screen.getAllByRole('tab')).toHaveLength(4)
       expect(screen.queryByText('Bilinmeyen Araba')).not.toBeInTheDocument()
     })
 
@@ -64,7 +64,7 @@ describe('FleetShowcase (filo vitrini)', () => {
       expect(screen.getByText(/27\.600 km/)).toBeInTheDocument()
       await user.click(screen.getByRole('button', { name: 'Önceki araç' }))
       await waitFor(() => expect(activeTitle()).toHaveTextContent('Fiat Egea'))
-      await user.click(screen.getByRole('button', { name: 'Önceki araç' })) // başa dönünce sona sarar
+      await user.click(screen.getByRole('button', { name: 'Önceki araç' }))
       await waitFor(() => expect(activeTitle()).toHaveTextContent('Mercedes C200'))
     })
 

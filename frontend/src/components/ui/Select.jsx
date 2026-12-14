@@ -3,7 +3,6 @@ import { ChevronDown } from 'lucide-react'
 import { Field } from './Field'
 import { controlClass, describedBy } from './fieldStyles'
 
-/** options: [{value, label}] ya da children olarak <option> */
 const Select = forwardRef(function Select(
   { label, error, hint, required, className, id: idProp, options, placeholder, children, ...props },
   ref,

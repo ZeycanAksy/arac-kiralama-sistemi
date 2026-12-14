@@ -4,10 +4,12 @@ import { TableSkeleton } from './Skeleton'
 
 const ALIGN = { left: 'text-left', right: 'text-right', center: 'text-center' }
 
-/**
- * Duyarlı tablo: geniş ekranda tablo, mobilde her satır etiketli kart olur.
- * columns: [{ key, header, render?(row), align?, className?, hideOnMobile? }]
- */
+const STACK = {
+  md: { table: 'hidden md:block', cards: 'md:hidden' },
+  lg: { table: 'hidden lg:block', cards: 'lg:hidden' },
+  xl: { table: 'hidden xl:block', cards: 'xl:hidden' },
+}
+
 export default function DataTable({
   columns,
   rows = [],
@@ -19,6 +21,7 @@ export default function DataTable({
   onRowClick,
   caption,
   skeletonRows = 6,
+  stackBelow = 'md',
 }) {
   if (loading) return <TableSkeleton rows={skeletonRows} cols={Math.min(columns.length, 5)} />
   if (error) return <ErrorState error={error} onRetry={onRetry} />
@@ -28,8 +31,7 @@ export default function DataTable({
 
   return (
     <>
-      {/* Masaüstü / tablet */}
-      <div className="hidden overflow-x-auto md:block">
+      <div className={cn(STACK[stackBelow].table, 'overflow-x-auto')}>
         <table className="w-full border-collapse text-sm">
           {caption && <caption className="sr-only">{caption}</caption>}
           <thead>
@@ -59,8 +61,7 @@ export default function DataTable({
         </table>
       </div>
 
-      {/* Mobil: kart görünümü */}
-      <ul className="divide-y divide-border md:hidden">
+      <ul className={cn('divide-y divide-border', STACK[stackBelow].cards)}>
         {rows.map((row) => (
           <li key={rowKey(row)} className="space-y-2 p-4" onClick={onRowClick ? () => onRowClick(row) : undefined}>
             {columns

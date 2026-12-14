@@ -7,7 +7,6 @@ from .models import Review
 
 
 class ReviewSerializer(serializers.ModelSerializer):
-    # E-posta gibi kişisel veri açığa çıkmasın: "Ad S." biçimi
     author = serializers.SerializerMethodField()
 
     class Meta:
@@ -28,8 +27,6 @@ class ReviewSerializer(serializers.ModelSerializer):
 
 
 class AdminReviewSerializer(serializers.ModelSerializer):
-    """Yönetim görünümü: yazarın e-postası ve aracın bilgisi dahil."""
-
     user = UserBriefSerializer(read_only=True)
     vehicle = VehicleBriefSerializer(read_only=True)
 

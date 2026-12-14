@@ -1,4 +1,3 @@
-"""Dashboard: tüm toplamlar veritabanında aggregate/annotate ile hesaplanır."""
 from datetime import date
 from decimal import Decimal
 
@@ -58,3 +57,40 @@ def dashboard_stats():
         "top_rented_vehicles": list(top),
         "total_customers": User.objects.filter(role=User.Role.CUSTOMER).count(),
     }
+
+
+def manager_dashboard_stats(branch_id=None):
+    from apps.reservations.selectors import branch_filter
+    from apps.vehicles.models import Branch
+
+    from .models import ContactMessage
+
+    today = timezone.localdate()
+    res = Reservation.objects.all()
+    msgs = ContactMessage.objects.all()
+    if branch_id is not None:
+        res = res.filter(branch_filter(branch_id))
+        msgs = msgs.filter(branch_id=branch_id)
+    counts = dict(res.values_list("status").annotate(n=Count("id")))
+    branch = Branch.objects.filter(pk=branch_id).values("id", "name", "city").first() if branch_id else None
+    pickup_q = Q(status=Reservation.Status.APPROVED, start_date=today)
+    return_q = Q(status=Reservation.Status.DELIVERED, end_date=today)
+    if branch_id is not None:
+        pickup_q &= Q(pickup_branch_id=branch_id)
+        return_q &= Q(return_branch_id=branch_id)
+    return {
+        "branch": branch,
+        "reservations_by_status": {s: counts.get(s, 0) for s, _ in Reservation.Status.choices},
+        "pickups_today": Reservation.objects.filter(pickup_q).count(),
+        "returns_today": Reservation.objects.filter(return_q).count(),
+        "unanswered_messages": msgs.filter(reply="").count(),
+        "total_messages": msgs.count(),
+        "pending_vehicle_applications": _pending_applications(branch_id),
+    }
+
+
+def _pending_applications(branch_id):
+    from apps.owners.models import VehicleApplication
+
+    qs = VehicleApplication.objects.filter(status=VehicleApplication.Status.PENDING)
+    return (qs.filter(branch_id=branch_id) if branch_id is not None else qs).count()

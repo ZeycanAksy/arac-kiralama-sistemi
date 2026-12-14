@@ -1,4 +1,3 @@
-// Test verileri: backend yanıt biçimiyle birebir (para string, iç içe category/branch)
 export const BRANCHES = [
   { id: 1, name: 'İstanbul Havalimanı', city: 'İstanbul', address: 'x', phone: '' },
   { id: 2, name: 'Kadıköy', city: 'İstanbul', address: 'y', phone: '' },

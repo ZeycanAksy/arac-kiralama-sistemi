@@ -13,6 +13,7 @@ urlpatterns = [
     path("api/v1/", include("apps.vehicles.urls")),
     path("api/v1/", include("apps.reservations.urls")),
     path("api/v1/", include("apps.reviews.urls")),
+    path("api/v1/", include("apps.owners.urls")),
     path("api/v1/", include("apps.core.urls")),
 ]
 

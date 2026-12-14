@@ -26,10 +26,19 @@ paths:
   /api/v1/admin/contact-messages:
     get:
       operationId: v1_admin_contact_messages_list
-      description: 'Yetki: Admin. Arama: ?search=ad/e-posta/konu/mesaj. En yeni mesaj
-        önce gelir.'
-      summary: İletişim mesajları
+      description: 'Yetki: Admin. Tüm şubelerin ve genel iletişim formunun mesajları.
+        Filtre: branch, answered. Arama: ?search=ad/e-posta/konu/mesaj.'
+      summary: İletişim mesajları (tümü)
       parameters:
+      - in: query
+        name: answered
+        schema:
+          type: boolean
+        description: 'true: yanıtlanmış, false: yanıt bekleyen'
+      - in: query
+        name: branch
+        schema:
+          type: integer
       - name: ordering
         required: false
         in: query
@@ -63,7 +72,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PaginatedContactMessageList'
+                $ref: '#/components/schemas/PaginatedMessageList'
           description: ''
   /api/v1/admin/contact-messages/{id}:
     get:
@@ -86,7 +95,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ContactMessage'
+                $ref: '#/components/schemas/Message'
           description: ''
     delete:
       operationId: v1_admin_contact_messages_destroy
@@ -106,6 +115,41 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/admin/contact-messages/{id}/reply:
+    post:
+      operationId: v1_admin_contact_messages_reply_create
+      description: 'Yetki: Admin. Yanıt bir kez verilir; zaten yanıtlanmışsa 409.'
+      summary: Mesajı yanıtla
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Bir contact message öğesini tanımlayan benzersiz tamsayı değeri.
+        required: true
+      tags:
+      - Admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplyRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReplyRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReplyRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+          description: ''
   /api/v1/admin/dashboard:
     get:
       operationId: v1_admin_dashboard_retrieve
@@ -190,6 +234,15 @@ paths:
           * `delivered` - Teslim Edildi
           * `completed` - Tamamlandı
           * `cancelled` - İptal
+      - in: query
+        name: statuses
+        schema:
+          type: array
+          items:
+            type: string
+        description: Multiple values may be separated by commas.
+        explode: false
+        style: form
       - in: query
         name: user
         schema:
@@ -341,10 +394,14 @@ paths:
           enum:
           - admin
           - customer
+          - manager
+          - owner
           - staff
         description: |-
           * `customer` - Müşteri
+          * `owner` - Araç Sahibi
           * `staff` - Personel
+          * `manager` - Şube Yöneticisi
           * `admin` - Yönetici
       - name: search
         required: false
@@ -424,8 +481,9 @@ paths:
   /api/v1/auth/change-password:
     post:
       operationId: v1_auth_change_password_create
-      description: Başarılı olunca tüm refresh token'lar iptal edilir; yeniden giriş
-        gerekir.
+      description: Başarılı olunca diğer cihazlardaki tüm oturumlar kapanır; bu cihaz
+        için yeni `access` ve `refresh` döner (yeniden giriş kodu istenmez, çünkü
+        mevcut parola zaten doğrulandı).
       summary: Parola değiştir
       tags:
       - Auth
@@ -444,13 +502,21 @@ paths:
       security:
       - jwtAuth: []
       responses:
-        '204':
-          description: No response body
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordChangedTokens'
+          description: ''
   /api/v1/auth/login:
     post:
       operationId: v1_auth_login_create
-      description: E-posta + parola ile `access` ve `refresh` JWT döner. Dakikada
-        5 deneme sınırı vardır.
+      description: |-
+        E-posta + parola. Dakikada 5 deneme sınırı vardır.
+
+        **İki adımlı giriş:** parola doğruysa e-postaya 6 haneli giriş kodu gönderilir ve `202 {code_required, challenge, email, email_sent}` döner. Kod `challenge` ile birlikte `/auth/login/verify`'a gönderilince `access` ve `refresh` JWT alınır. E-posta alamayan ayrılmış alan adlarındaki (example.com) hesaplar için ikinci adım uygulanmaz ve doğrudan `200` token döner.
+
+        Parola doğru ama e-posta doğrulanmamışsa 403 `email_not_verified` döner.
       summary: Giriş (herkese açık)
       tags:
       - Auth
@@ -475,7 +541,77 @@ paths:
       - {}
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokens'
+          description: ''
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginCodeRequired'
+          description: ''
+  /api/v1/auth/login/resend:
+    post:
+      operationId: v1_auth_login_resend_create
+      description: Aynı `challenge` ile yeni giriş kodu gönderir; önceki kod geçersiz
+        olur. Dakikada bir (429).
+      summary: Giriş kodunu yeniden gönder (herkese açık)
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginChallengeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LoginChallengeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LoginChallengeRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailMessage'
+          description: ''
+  /api/v1/auth/login/verify:
+    post:
+      operationId: v1_auth_login_verify_create
+      description: 'Girişte alınan `challenge` ve e-postaya gelen 6 haneli kodla oturum
+        açar. Kod 15 dakika geçerlidir, 5 hatalı denemeden sonra yeni kod istenmelidir.
+        Hata kodları: invalid_code, code_expired, too_many_attempts, login_expired
+        (bilet süresi doldu veya parola değişti).'
+      summary: Giriş kodunu doğrula (herkese açık)
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginCodeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LoginCodeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LoginCodeRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokens'
+          description: ''
   /api/v1/auth/logout:
     post:
       operationId: v1_auth_logout_create
@@ -576,7 +712,8 @@ paths:
     post:
       operationId: v1_auth_register_create
       description: Yeni müşteri hesabı oluşturur. Rol her zaman `customer`dır. Yaş
-        en az 18 olmalıdır.
+        en az 18 olmalıdır. E-postaya 6 haneli doğrulama kodu gönderilir (`email_sent`);
+        kod `/auth/verify-email` ile doğrulanana kadar giriş yapılamaz.
       summary: Kayıt (herkese açık)
       tags:
       - Auth
@@ -611,7 +748,113 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Register'
+                $ref: '#/components/schemas/RegisteredUser'
+          description: ''
+  /api/v1/auth/register-owner:
+    post:
+      operationId: v1_auth_register_owner_create
+      description: 'Aracını RentGo''ya kiraya vermek isteyen kişi için hesap açar
+        (rol: Araç Sahibi). Doğum/ehliyet tarihi istenmez; telefon zorunludur. Saatte
+        10 kayıt sınırı vardır.'
+      summary: Araç sahibi kaydı (herkese açık)
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OwnerRegisterRequest'
+            examples:
+              İstek:
+                value:
+                  email: sahip@example.com
+                  password: Guclu.Parola1
+                  password2: Guclu.Parola1
+                  first_name: Deniz
+                  last_name: Aksoy
+                  phone: 0532 123 45 67
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OwnerRegisterRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OwnerRegisterRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisteredUser'
+          description: ''
+  /api/v1/auth/resend-verification:
+    post:
+      operationId: v1_auth_resend_verification_create
+      description: 'Doğrulanmamış hesaba yeni kod gönderir; önceki kod geçersiz olur.
+        Hesap varlığı sızdırılmaz: her durumda aynı yanıt döner. Aynı hesap için dakikada
+        bir kod istenebilir (429).'
+      summary: Doğrulama kodunu yeniden gönder (herkese açık)
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResendVerificationRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ResendVerificationRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ResendVerificationRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailMessage'
+          description: ''
+  /api/v1/auth/verify-email:
+    post:
+      operationId: v1_auth_verify_email_create
+      description: 'Kayıtta e-postaya gönderilen 6 haneli kodu doğrular; başarılıysa
+        giriş yapılmış sayılır ve `access`, `refresh`, `user` döner. Kod 15 dakika
+        geçerlidir; 5 hatalı denemeden sonra yeni kod istenmelidir. Hata kodları:
+        invalid_code, code_expired, too_many_attempts, already_verified.'
+      summary: E-posta doğrula (herkese açık)
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyEmailRequest'
+            examples:
+              İstek:
+                value:
+                  email: ayse@example.com
+                  code: '482913'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VerifyEmailRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VerifyEmailRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokens'
           description: ''
   /api/v1/branches:
     get:
@@ -956,7 +1199,8 @@ paths:
   /api/v1/contact:
     post:
       operationId: v1_contact_create
-      description: Herkese açık. Saatte 5 mesaj sınırı vardır (aşılırsa 429).
+      description: Herkese açık. Saatte 5 mesaj sınırı vardır (aşılırsa 429). Şube
+        seçilmez; mesaj genel kutuya (yönetici) düşer.
       summary: İletişim mesajı gönder
       tags:
       - Contact
@@ -1355,6 +1599,813 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/manager/dashboard:
+    get:
+      operationId: v1_manager_dashboard_retrieve
+      description: 'Yetki: Şube yöneticisi (kendi şubesi) veya Admin (tüm şubeler).
+        Duruma göre rezervasyon sayıları, bugün teslim edilecek / iade alınacak araçlar,
+        yanıt bekleyen mesajlar.'
+      summary: Şube özeti
+      tags:
+      - Branch manager
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagerDashboard'
+          description: ''
+  /api/v1/manager/messages:
+    get:
+      operationId: v1_manager_messages_list
+      description: 'Yetki: Şube yöneticisi (yalnızca kendi şubesi) veya Admin (tümü).
+        Filtre: answered. Arama: ?search=ad/e-posta/konu/mesaj.'
+      summary: Şubeme gelen mesajlar
+      parameters:
+      - in: query
+        name: answered
+        schema:
+          type: boolean
+        description: 'true: yanıtlanmış, false: yanıt bekleyen'
+      - name: ordering
+        required: false
+        in: query
+        description: Sonuçların sıralanmasında kullanılacak alan.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: Sayfalanmış sonuç kümesinde bir sayfa numarası.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Her sayfada döndürülecek sonuç sayısı.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: Bir arama terimi.
+        schema:
+          type: string
+      tags:
+      - Branch manager
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedMessageList'
+          description: ''
+  /api/v1/manager/messages/{id}:
+    get:
+      operationId: v1_manager_messages_retrieve
+      description: 'Yetki: Şube yöneticisi (başka şubeninki 404).'
+      summary: Mesaj detayı
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Bir contact message öğesini tanımlayan benzersiz tamsayı değeri.
+        required: true
+      tags:
+      - Branch manager
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+          description: ''
+  /api/v1/manager/messages/{id}/reply:
+    post:
+      operationId: v1_manager_messages_reply_create
+      description: 'Yetki: Şube yöneticisi. Yanıt müşterinin hesabında görünür. Zaten
+        yanıtlanmışsa 409.'
+      summary: Mesajı yanıtla
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Bir contact message öğesini tanımlayan benzersiz tamsayı değeri.
+        required: true
+      tags:
+      - Branch manager
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplyRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReplyRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReplyRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+          description: ''
+  /api/v1/manager/reservations:
+    get:
+      operationId: v1_manager_reservations_list
+      description: 'Yetki: Şube yöneticisi (yalnızca kendi şubesinden alınan VEYA
+        şubesine iade edilecek rezervasyonlar) veya Admin (tümü). Filtre: status,
+        vehicle, user, start_from, start_to, end_from, end_to. Sıralama: created_at,
+        start_date.'
+      summary: Şubemin rezervasyonları
+      parameters:
+      - in: query
+        name: end_from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: end_to
+        schema:
+          type: string
+          format: date
+      - name: ordering
+        required: false
+        in: query
+        description: Sonuçların sıralanmasında kullanılacak alan.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: Sayfalanmış sonuç kümesinde bir sayfa numarası.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Her sayfada döndürülecek sonuç sayısı.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: Bir arama terimi.
+        schema:
+          type: string
+      - in: query
+        name: start_from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: start_to
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - approved
+          - cancelled
+          - completed
+          - delivered
+          - pending
+        description: |-
+          * `pending` - Beklemede
+          * `approved` - Onaylandı
+          * `delivered` - Teslim Edildi
+          * `completed` - Tamamlandı
+          * `cancelled` - İptal
+      - in: query
+        name: statuses
+        schema:
+          type: array
+          items:
+            type: string
+        description: Multiple values may be separated by commas.
+        explode: false
+        style: form
+      - in: query
+        name: user
+        schema:
+          type: integer
+      - in: query
+        name: vehicle
+        schema:
+          type: integer
+      tags:
+      - Branch manager
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedReservationList'
+          description: ''
+  /api/v1/manager/reservations/{id}:
+    get:
+      operationId: v1_manager_reservations_retrieve
+      description: 'Yetki: Şube yöneticisi; başka şubeninki 404.'
+      summary: Rezervasyon detayı (şube)
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Bir reservation öğesini tanımlayan benzersiz tamsayı değeri.
+        required: true
+      tags:
+      - Branch manager
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+          description: ''
+  /api/v1/manager/reservations/{id}/approve:
+    post:
+      operationId: v1_manager_reservations_approve_create
+      description: Beklemede -> Onaylandı. Tarihler çakışıyorsa 409.
+      summary: Onayla (şube)
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Bir reservation öğesini tanımlayan benzersiz tamsayı değeri.
+        required: true
+      tags:
+      - Branch manager
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+          description: ''
+  /api/v1/manager/reservations/{id}/deliver:
+    post:
+      operationId: v1_manager_reservations_deliver_create
+      description: Onaylandı -> Teslim Edildi; araç 'Kirada' olur. Aracın en az bir
+        fotoğrafı (photos, multipart) zorunludur.
+      summary: Teslim et (şube)
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Bir reservation öğesini tanımlayan benzersiz tamsayı değeri.
+        required: true
+      tags:
+      - Branch manager
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DeliverRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+          description: ''
+  /api/v1/manager/reservations/{id}/reject:
+    post:
+      operationId: v1_manager_reservations_reject_create
+      description: Beklemede -> İptal; gerekçe müşteriye gösterilir.
+      summary: Reddet (şube)
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Bir reservation öğesini tanımlayan benzersiz tamsayı değeri.
+        required: true
+      tags:
+      - Branch manager
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RejectRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RejectRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RejectRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+          description: ''
+  /api/v1/manager/reservations/{id}/return:
+    post:
+      operationId: v1_manager_reservations_return_create
+      description: Teslim Edildi -> Tamamlandı; kilometre, hasar notu ve fotoğraflar
+        kaydedilir.
+      summary: İade al (şube)
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Bir reservation öğesini tanımlayan benzersiz tamsayı değeri.
+        required: true
+      tags:
+      - Branch manager
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReturnRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+          description: ''
+  /api/v1/manager/vehicle-applications:
+    get:
+      operationId: v1_manager_vehicle_applications_list
+      description: 'Yetki: Şube yöneticisi (yalnızca kendi şubesi) veya Admin (tümü).
+        Araç sahibinin iletişim bilgileri dahildir. Filtre: status.'
+      summary: Şubeme gelen araç başvuruları
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Sonuçların sıralanmasında kullanılacak alan.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: Sayfalanmış sonuç kümesinde bir sayfa numarası.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Her sayfada döndürülecek sonuç sayısı.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: Bir arama terimi.
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+          title: Durum
+          enum:
+          - approved
+          - pending
+          - rejected
+          - withdrawn
+        description: |-
+          * `pending` - İncelemede
+          * `approved` - Onaylandı
+          * `rejected` - Reddedildi
+          * `withdrawn` - Geri çekildi
+      tags:
+      - Branch manager
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedVehicleApplicationList'
+          description: ''
+  /api/v1/manager/vehicle-applications/{id}:
+    get:
+      operationId: v1_manager_vehicle_applications_retrieve
+      description: Başka şubenin başvurusu 404.
+      summary: Araç başvurusu detayı (şube)
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Bir araç kiralama başvurusu öğesini tanımlayan benzersiz tamsayı
+          değeri.
+        required: true
+      tags:
+      - Branch manager
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VehicleApplication'
+          description: ''
+  /api/v1/manager/vehicle-applications/{id}/approve:
+    post:
+      operationId: v1_manager_vehicle_applications_approve_create
+      description: İncelemede -> Onaylandı. Araç, başvurudaki bilgiler ve fiyatla
+        bu şubede filoya eklenir ve hemen kiralanabilir olur; başvuru fotoğrafı aracın
+        görseli olur.
+      summary: Başvuruyu onayla
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Bir araç kiralama başvurusu öğesini tanımlayan benzersiz tamsayı
+          değeri.
+        required: true
+      tags:
+      - Branch manager
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplicationApproveRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ApplicationApproveRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ApplicationApproveRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VehicleApplication'
+          description: ''
+  /api/v1/manager/vehicle-applications/{id}/reject:
+    post:
+      operationId: v1_manager_vehicle_applications_reject_create
+      description: İncelemede -> Reddedildi. Gerekçe zorunludur ve araç sahibine gösterilir.
+      summary: Başvuruyu reddet
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Bir araç kiralama başvurusu öğesini tanımlayan benzersiz tamsayı
+          değeri.
+        required: true
+      tags:
+      - Branch manager
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RejectApplicationRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RejectApplicationRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RejectApplicationRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VehicleApplication'
+          description: ''
+  /api/v1/messages:
+    get:
+      operationId: v1_messages_list
+      description: 'Yetki: Müşteri. Kendi mesajları ve şubenin yanıtları. Filtre:
+        ?reservation=id.'
+      summary: Mesajlarım
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Sonuçların sıralanmasında kullanılacak alan.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: Sayfalanmış sonuç kümesinde bir sayfa numarası.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Her sayfada döndürülecek sonuç sayısı.
+        schema:
+          type: integer
+      - in: query
+        name: reservation
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: Bir arama terimi.
+        schema:
+          type: string
+      tags:
+      - Messages
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCustomerMessageList'
+          description: ''
+    post:
+      operationId: v1_messages_create
+      description: 'Yetki: Müşteri. `reservation` verilirse mesaj o rezervasyonun
+        alış şubesine gider. Kullanıcı başına saatte 30 mesaj sınırı vardır.'
+      summary: Şubeye mesaj gönder
+      tags:
+      - Messages
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomerMessageRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CustomerMessageRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CustomerMessageRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerMessage'
+          description: ''
+  /api/v1/owner/applications:
+    get:
+      operationId: v1_owner_applications_list
+      description: 'Yetki: Araç sahibi. Filtre: status.'
+      summary: Başvurularım
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Sonuçların sıralanmasında kullanılacak alan.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: Sayfalanmış sonuç kümesinde bir sayfa numarası.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Her sayfada döndürülecek sonuç sayısı.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: Bir arama terimi.
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+          title: Durum
+          enum:
+          - approved
+          - pending
+          - rejected
+          - withdrawn
+        description: |-
+          * `pending` - İncelemede
+          * `approved` - Onaylandı
+          * `rejected` - Reddedildi
+          * `withdrawn` - Geri çekildi
+      tags:
+      - Vehicle owner
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedVehicleApplicationList'
+          description: ''
+    post:
+      operationId: v1_owner_applications_create
+      description: 'Yetki: Araç sahibi. multipart/form-data; fotoğraf zorunlu. Başvuru
+        seçilen şubenin yöneticisine düşer. Komisyon oranı başvuru anında sabitlenir.
+        Plaka filoda veya açık bir başvuruda varsa 400.'
+      summary: Aracımı kiraya vermek için başvur
+      tags:
+      - Vehicle owner
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VehicleApplicationCreateRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VehicleApplication'
+          description: ''
+  /api/v1/owner/applications/{id}:
+    get:
+      operationId: v1_owner_applications_retrieve
+      description: 'Yetki: Araç sahibi; başkasınınki 404.'
+      summary: Başvuru detayı
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Bir araç kiralama başvurusu öğesini tanımlayan benzersiz tamsayı
+          değeri.
+        required: true
+      tags:
+      - Vehicle owner
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VehicleApplication'
+          description: ''
+  /api/v1/owner/applications/{id}/withdraw:
+    post:
+      operationId: v1_owner_applications_withdraw_create
+      description: Yalnızca 'İncelemede' iken; aksi halde 409.
+      summary: Başvuruyu geri çek
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Bir araç kiralama başvurusu öğesini tanımlayan benzersiz tamsayı
+          değeri.
+        required: true
+      tags:
+      - Vehicle owner
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VehicleApplication'
+          description: ''
+  /api/v1/owner/commission:
+    get:
+      operationId: v1_owner_commission_retrieve
+      description: RentGo'nun araç sahiplerinin kiralama bedelinden aldığı komisyon
+        oranı (%).
+      summary: Güncel komisyon oranı (herkese açık)
+      tags:
+      - Vehicle owner
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommissionInfo'
+          description: ''
+  /api/v1/owner/rentals:
+    get:
+      operationId: v1_owner_rentals_list
+      description: 'Yetki: Araç sahibi. Onaylı, kirada ve tamamlanan kiralamalar;
+        her satırda kiralama bedeli, RentGo komisyonu, size kalan tutar ve teslim/iade
+        fotoğrafları. Müşteri bilgisi gösterilmez. Filtre: status.'
+      summary: Araçlarımın kiralamaları
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Sonuçların sıralanmasında kullanılacak alan.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: Sayfalanmış sonuç kümesinde bir sayfa numarası.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Her sayfada döndürülecek sonuç sayısı.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: Bir arama terimi.
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - approved
+          - cancelled
+          - completed
+          - delivered
+          - pending
+        description: |-
+          * `pending` - Beklemede
+          * `approved` - Onaylandı
+          * `delivered` - Teslim Edildi
+          * `completed` - Tamamlandı
+          * `cancelled` - İptal
+      tags:
+      - Vehicle owner
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedOwnerRentalList'
+          description: ''
+  /api/v1/owner/summary:
+    get:
+      operationId: v1_owner_summary_retrieve
+      description: 'Yetki: Araç sahibi. Başvuru sayıları, filodaki araçlar ve kazanç:
+        brüt kiralama bedeli, RentGo komisyonu, net kazanç (tamamlanan kiralamalar)
+        ve beklenen kazanç (onaylı/kirada).'
+      summary: Kazanç özeti
+      tags:
+      - Vehicle owner
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerSummary'
+          description: ''
   /api/v1/reservations:
     get:
       operationId: v1_reservations_list
@@ -1422,6 +2473,15 @@ paths:
           * `delivered` - Teslim Edildi
           * `completed` - Tamamlandı
           * `cancelled` - İptal
+      - in: query
+        name: statuses
+        schema:
+          type: array
+          items:
+            type: string
+        description: Multiple values may be separated by commas.
+        explode: false
+        style: form
       - in: query
         name: user
         schema:
@@ -1590,7 +2650,7 @@ paths:
     post:
       operationId: v1_reservations_deliver_create
       description: 'Yetki: Staff/Admin. Onaylandı -> Teslim Edildi; araç ''Kirada''
-        olur.'
+        olur. Aracın en az bir fotoğrafı (photos, multipart) zorunludur.'
       summary: Teslim et
       parameters:
       - in: path
@@ -1601,6 +2661,11 @@ paths:
         required: true
       tags:
       - Reservations
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DeliverRequest'
       security:
       - jwtAuth: []
       responses:
@@ -1614,9 +2679,9 @@ paths:
     post:
       operationId: v1_reservations_pay_create
       description: 'Yetki: yalnızca rezervasyon sahibi. Tutar sunucudaki toplam ücrettir.
-        Gerçek kart işlenmez; son 4 hane saklanır. Test: 4242424242424242 başarılı,
-        4000000000000002 reddedilir (400, code=payment_failed).'
-      summary: Ödeme yap (simülasyon)
+        Kart numarası ve CVV saklanmaz; yalnızca son 4 hane tutulur. Kart reddedilirse
+        400 (code=payment_failed).'
+      summary: Ödeme yap
       parameters:
       - in: path
         name: id
@@ -1695,7 +2760,8 @@ paths:
     post:
       operationId: v1_reservations_return_create
       description: 'Yetki: Staff/Admin. Teslim Edildi -> Tamamlandı; kilometre ve
-        hasar notu kaydedilir, araç ''Müsait'' olur ve iade şubesine geçer.'
+        hasar notu kaydedilir, araç ''Müsait'' olur ve iade şubesine geçer. Aracın
+        en az bir fotoğrafı (photos, multipart) zorunludur.'
       summary: İade al
       parameters:
       - in: path
@@ -1708,13 +2774,7 @@ paths:
       - Reservations
       requestBody:
         content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ReturnRequest'
           multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/ReturnRequest'
-          application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/ReturnRequest'
         required: true
@@ -2207,7 +3267,6 @@ components:
   schemas:
     AdminReview:
       type: object
-      description: 'Yönetim görünümü: yazarın e-postası ve aracın bilgisi dahil.'
       properties:
         id:
           type: integer
@@ -2241,6 +3300,62 @@ components:
       - reservation
       - user
       - vehicle
+    ApplicationApproveRequest:
+      type: object
+      properties:
+        note:
+          type: string
+          default: ''
+          maxLength: 500
+    ApplicationStatusEnum:
+      enum:
+      - pending
+      - approved
+      - rejected
+      - withdrawn
+      type: string
+      description: |-
+        * `pending` - İncelemede
+        * `approved` - Onaylandı
+        * `rejected` - Reddedildi
+        * `withdrawn` - Geri çekildi
+    ApplicationVehicle:
+      type: object
+      properties:
+        id:
+          type: integer
+        status:
+          type: string
+        status_display:
+          type: string
+        branch:
+          type: string
+        completed_rentals:
+          type: integer
+        net_earnings:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+      required:
+      - branch
+      - completed_rentals
+      - id
+      - net_earnings
+      - status
+      - status_display
+    AuthTokens:
+      type: object
+      properties:
+        access:
+          type: string
+        refresh:
+          type: string
+        user:
+          $ref: '#/components/schemas/User'
+      required:
+      - access
+      - refresh
+      - user
     BodyTypeEnum:
       enum:
       - sedan
@@ -2281,6 +3396,34 @@ components:
           maxLength: 20
       required:
       - address
+      - city
+      - id
+      - name
+    BranchBrief:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        city:
+          type: string
+      required:
+      - city
+      - id
+      - name
+    BranchBriefRequest:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+          minLength: 1
+        city:
+          type: string
+          minLength: 1
+      required:
       - city
       - id
       - name
@@ -2373,6 +3516,15 @@ components:
       required:
       - new_password
       - old_password
+    CommissionInfo:
+      type: object
+      properties:
+        commission_rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+      required:
+      - commission_rate
     ContactMessage:
       type: object
       properties:
@@ -2510,6 +3662,69 @@ components:
           maxLength: 30
       required:
       - code
+    CustomerMessage:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        subject:
+          type: string
+          maxLength: 150
+        message:
+          type: string
+          maxLength: 3000
+        reservation:
+          type: integer
+          nullable: true
+        branch:
+          allOf:
+          - $ref: '#/components/schemas/BranchBrief'
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        is_answered:
+          type: boolean
+          readOnly: true
+        reply:
+          type: string
+          readOnly: true
+          title: Yanıt
+        replied_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: Yanıt tarihi
+      required:
+      - branch
+      - created_at
+      - id
+      - is_answered
+      - message
+      - replied_at
+      - reply
+      - subject
+    CustomerMessageRequest:
+      type: object
+      properties:
+        subject:
+          type: string
+          minLength: 1
+          maxLength: 150
+        message:
+          type: string
+          minLength: 1
+          maxLength: 3000
+        reservation:
+          type: integer
+          nullable: true
+      required:
+      - message
+      - subject
     Dashboard:
       type: object
       properties:
@@ -2548,6 +3763,22 @@ components:
       - total_customers
       - total_vehicles
       - vehicles_by_status
+    DeliverRequest:
+      type: object
+      properties:
+        photos:
+          type: array
+          items:
+            type: string
+            format: binary
+          description: Aracın fotoğrafları (jpg/png/webp, en fazla 5 MB, 1-8 adet)
+    DetailMessage:
+      type: object
+      properties:
+        detail:
+          type: string
+      required:
+      - detail
     DiscountTypeEnum:
       enum:
       - percent
@@ -2627,10 +3858,49 @@ components:
         * `hybrid` - Hibrit
         * `electric` - Elektrik
         * `lpg` - LPG
+    LoginChallengeRequest:
+      type: object
+      properties:
+        challenge:
+          type: string
+          minLength: 1
+          maxLength: 500
+      required:
+      - challenge
+    LoginCodeRequest:
+      type: object
+      properties:
+        challenge:
+          type: string
+          minLength: 1
+          maxLength: 500
+        code:
+          type: string
+          minLength: 1
+          pattern: ^\s*\d{6}\s*$
+      required:
+      - challenge
+      - code
+    LoginCodeRequired:
+      type: object
+      properties:
+        code_required:
+          type: boolean
+        challenge:
+          type: string
+          description: '`/auth/login/verify` için 15 dakika geçerli imzalı bilet'
+        email:
+          type: string
+          format: email
+        email_sent:
+          type: boolean
+      required:
+      - challenge
+      - code_required
+      - email
+      - email_sent
     LoginRequest:
       type: object
-      description: 'Hatalı e-posta ve hatalı parola için AYNI mesaj: hesap varlığı
-        sızdırılmaz.'
       properties:
         email:
           type: string
@@ -2651,6 +3921,98 @@ components:
           minLength: 1
       required:
       - refresh
+    ManagerDashboard:
+      type: object
+      properties:
+        branch:
+          allOf:
+          - $ref: '#/components/schemas/BranchBrief'
+          nullable: true
+        reservations_by_status:
+          type: object
+          additionalProperties:
+            type: integer
+        pickups_today:
+          type: integer
+        returns_today:
+          type: integer
+        unanswered_messages:
+          type: integer
+        total_messages:
+          type: integer
+        pending_vehicle_applications:
+          type: integer
+      required:
+      - branch
+      - pending_vehicle_applications
+      - pickups_today
+      - reservations_by_status
+      - returns_today
+      - total_messages
+      - unanswered_messages
+    Message:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+        subject:
+          type: string
+          readOnly: true
+        message:
+          type: string
+          readOnly: true
+        branch:
+          allOf:
+          - $ref: '#/components/schemas/BranchBrief'
+          readOnly: true
+          nullable: true
+        reservation:
+          allOf:
+          - $ref: '#/components/schemas/ReservationRef'
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        is_answered:
+          type: boolean
+          readOnly: true
+        reply:
+          type: string
+          readOnly: true
+          title: Yanıt
+        replied_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: Yanıt tarihi
+        replied_by_name:
+          type: string
+          nullable: true
+          readOnly: true
+      required:
+      - branch
+      - created_at
+      - email
+      - id
+      - is_answered
+      - message
+      - name
+      - replied_at
+      - replied_by_name
+      - reply
+      - reservation
+      - subject
     MethodEnum:
       enum:
       - card
@@ -2659,6 +4021,163 @@ components:
       description: |-
         * `card` - Kredi/Banka Kartı
         * `cash` - Şubede Nakit
+    OwnerRegisterRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+          title: E-posta
+          maxLength: 254
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+        password2:
+          type: string
+          writeOnly: true
+          minLength: 1
+          title: Parola tekrar
+        first_name:
+          type: string
+          title: Adı
+          maxLength: 150
+        last_name:
+          type: string
+          title: Soyadı
+          maxLength: 150
+        phone:
+          type: string
+          minLength: 1
+          maxLength: 20
+          pattern: ^0?5\d{2}\s?\d{3}\s?\d{2}\s?\d{2}$
+      required:
+      - email
+      - first_name
+      - last_name
+      - password
+      - password2
+      - phone
+    OwnerRental:
+      type: object
+      properties:
+        id:
+          type: integer
+        vehicle:
+          type: object
+          additionalProperties: {}
+          readOnly: true
+        pickup_branch:
+          type: string
+        return_branch:
+          type: string
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+        days:
+          type: integer
+          readOnly: true
+        status:
+          type: string
+        status_display:
+          type: string
+        rental_fee:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+        commission_rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+        commission:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+        owner_earning:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+        return_km:
+          type: integer
+          nullable: true
+        damage_note:
+          type: string
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReservationPhoto'
+      required:
+      - commission
+      - commission_rate
+      - damage_note
+      - days
+      - end_date
+      - id
+      - owner_earning
+      - photos
+      - pickup_branch
+      - rental_fee
+      - return_branch
+      - return_km
+      - start_date
+      - status
+      - status_display
+      - vehicle
+    OwnerSummary:
+      type: object
+      properties:
+        applications_by_status:
+          type: object
+          additionalProperties:
+            type: integer
+        vehicles_in_fleet:
+          type: integer
+        vehicles_rented_now:
+          type: integer
+        completed_rentals:
+          type: integer
+        active_rentals:
+          type: integer
+        upcoming_rentals:
+          type: integer
+        gross_revenue:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        commission_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        net_earnings:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        expected_earnings:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        commission_rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+      required:
+      - active_rentals
+      - applications_by_status
+      - commission_rate
+      - commission_total
+      - completed_rentals
+      - expected_earnings
+      - gross_revenue
+      - net_earnings
+      - upcoming_rentals
+      - vehicles_in_fleet
+      - vehicles_rented_now
     PaginatedAdminReviewList:
       type: object
       required:
@@ -2682,29 +4201,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AdminReview'
-    PaginatedContactMessageList:
-      type: object
-      required:
-      - count
-      - results
-      properties:
-        count:
-          type: integer
-          example: 123
-        next:
-          type: string
-          nullable: true
-          format: uri
-          example: http://api.example.org/accounts/?page=4
-        previous:
-          type: string
-          nullable: true
-          format: uri
-          example: http://api.example.org/accounts/?page=2
-        results:
-          type: array
-          items:
-            $ref: '#/components/schemas/ContactMessage'
     PaginatedCouponList:
       type: object
       required:
@@ -2728,6 +4224,75 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Coupon'
+    PaginatedCustomerMessageList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/CustomerMessage'
+    PaginatedMessageList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Message'
+    PaginatedOwnerRentalList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/OwnerRental'
     PaginatedReservationList:
       type: object
       required:
@@ -2797,6 +4362,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/User'
+    PaginatedVehicleApplicationList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/VehicleApplication'
     PaginatedVehicleList:
       type: object
       required:
@@ -2820,14 +4408,27 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Vehicle'
+    PasswordChangedTokens:
+      type: object
+      properties:
+        access:
+          type: string
+        refresh:
+          type: string
+      required:
+      - access
+      - refresh
     PatchedAdminUserUpdateRequest:
       type: object
-      description: Admin yalnızca rol ve aktiflik değiştirebilir.
       properties:
         role:
           allOf:
           - $ref: '#/components/schemas/RoleEnum'
           title: Rol
+        branch:
+          type: integer
+          nullable: true
+          title: Şube
         is_active:
           type: boolean
           title: Etkin
@@ -2923,7 +4524,6 @@ components:
           type: boolean
     PatchedMeUpdateRequest:
       type: object
-      description: 'Profil güncelleme: e-posta ve rol bu uçtan değiştirilemez.'
       properties:
         first_name:
           type: string
@@ -2949,8 +4549,6 @@ components:
           title: Ehliyet alım tarihi
     PatchedReservationUpdateRequest:
       type: object
-      description: 'PATCH: araç değiştirilemez (yeni rezervasyon açılır). coupon_code
-        boş/null = kuponu kaldır.'
       properties:
         start_date:
           type: string
@@ -2970,7 +4568,6 @@ components:
           maxLength: 30
     PatchedVehicleRequest:
       type: object
-      description: 'Okuma: category/branch iç içe nesne. Yazma: category_id / branch_id.'
       properties:
         brand:
           type: string
@@ -3079,8 +4676,6 @@ components:
       - transaction_ref
     PaymentInputRequest:
       type: object
-      description: Ödeme SİMÜLASYONU. Tutar alınmaz (sunucudaki toplam ücret). Kart
-        bilgisi saklanmaz.
       properties:
         method:
           allOf:
@@ -3107,10 +4702,28 @@ components:
       description: |-
         * `success` - Başarılı
         * `failed` - Başarısız
+    PersonBrief:
+      type: object
+      properties:
+        id:
+          type: integer
+        first_name:
+          type: string
+        last_name:
+          type: string
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+      required:
+      - email
+      - first_name
+      - id
+      - last_name
+      - phone
     QuoteInputRequest:
       type: object
-      description: 'Fiyat önizleme ve rezervasyon oluşturma girdisi. Tutar alanı YOKTUR:
-        fiyat sunucuda hesaplanır.'
       properties:
         vehicle:
           type: integer
@@ -3183,44 +4796,8 @@ components:
       - pricing_breakdown
       - subtotal
       - total_price
-    Register:
-      type: object
-      description: Doğum tarihi / ehliyet tarihi kuralları (kayıt ve profil güncellemede
-        ortak).
-      properties:
-        email:
-          type: string
-          format: email
-          title: E-posta
-          maxLength: 254
-        first_name:
-          type: string
-          title: Adı
-          maxLength: 150
-        last_name:
-          type: string
-          title: Soyadı
-          maxLength: 150
-        phone:
-          type: string
-          title: Telefon
-          maxLength: 20
-        birth_date:
-          type: string
-          format: date
-        license_date:
-          type: string
-          format: date
-      required:
-      - birth_date
-      - email
-      - first_name
-      - last_name
-      - license_date
     RegisterRequest:
       type: object
-      description: Doğum tarihi / ehliyet tarihi kuralları (kayıt ve profil güncellemede
-        ortak).
       properties:
         email:
           type: string
@@ -3263,6 +4840,92 @@ components:
       - license_date
       - password
       - password2
+    RegisteredUser:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+          title: E-posta
+        first_name:
+          type: string
+          readOnly: true
+          title: Adı
+        last_name:
+          type: string
+          readOnly: true
+          title: Soyadı
+        phone:
+          type: string
+          readOnly: true
+          title: Telefon
+        birth_date:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+          title: Doğum tarihi
+        license_date:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+          title: Ehliyet alım tarihi
+        role:
+          allOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          readOnly: true
+          title: Rol
+        branch:
+          allOf:
+          - $ref: '#/components/schemas/BranchBrief'
+          readOnly: true
+          nullable: true
+        is_active:
+          type: boolean
+          readOnly: true
+          title: Etkin
+          description: Bu kullanıcının etkin olarak işlem görüp görmediğini belirler.
+            Hesapları silmek yerine bunun işaretini kaldırın.
+        email_verified:
+          type: boolean
+          readOnly: true
+          title: E-posta doğrulandı
+        date_joined:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Katılma tarihi
+        email_sent:
+          type: boolean
+          readOnly: true
+      required:
+      - birth_date
+      - branch
+      - date_joined
+      - email
+      - email_sent
+      - email_verified
+      - first_name
+      - id
+      - is_active
+      - last_name
+      - license_date
+      - phone
+      - role
+    RejectApplicationRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+      required:
+      - reason
     RejectRequest:
       type: object
       properties:
@@ -3270,6 +4933,24 @@ components:
           type: string
           default: ''
           maxLength: 255
+    ReplyRequest:
+      type: object
+      properties:
+        reply:
+          type: string
+          minLength: 1
+          maxLength: 3000
+      required:
+      - reply
+    ResendVerificationRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+      required:
+      - email
     Reservation:
       type: object
       properties:
@@ -3344,6 +5025,9 @@ components:
         is_paid:
           type: boolean
           readOnly: true
+        has_review:
+          type: boolean
+          readOnly: true
         return_km:
           type: integer
           readOnly: true
@@ -3353,6 +5037,11 @@ components:
           readOnly: true
         reject_reason:
           type: string
+          readOnly: true
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReservationPhoto'
           readOnly: true
         created_at:
           type: string
@@ -3372,8 +5061,10 @@ components:
       - end_date
       - extras
       - extras_price
+      - has_review
       - id
       - is_paid
+      - photos
       - pickup_branch
       - reject_reason
       - return_branch
@@ -3403,6 +5094,69 @@ components:
       - name
       - quantity
       - unit_price
+    ReservationPhoto:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        stage:
+          allOf:
+          - $ref: '#/components/schemas/StageEnum'
+          readOnly: true
+          title: Aşama
+        stage_display:
+          type: string
+          readOnly: true
+        image:
+          type: string
+          format: uri
+          nullable: true
+          readOnly: true
+          title: Fotoğraf
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - image
+      - stage
+      - stage_display
+    ReservationRef:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        vehicle:
+          type: string
+          readOnly: true
+        start_date:
+          type: string
+          format: date
+          readOnly: true
+          title: Başlangıç
+        end_date:
+          type: string
+          format: date
+          readOnly: true
+          title: Bitiş
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ReservationStatusEnum'
+          readOnly: true
+        status_display:
+          type: string
+          readOnly: true
+      required:
+      - end_date
+      - id
+      - start_date
+      - status
+      - status_display
+      - vehicle
     ReservationStatusEnum:
       enum:
       - pending
@@ -3428,6 +5182,12 @@ components:
           type: string
           default: ''
           maxLength: 2000
+        photos:
+          type: array
+          items:
+            type: string
+            format: binary
+          description: Aracın fotoğrafları (jpg/png/webp, en fazla 5 MB, 1-8 adet)
       required:
       - return_km
     Review:
@@ -3470,13 +5230,25 @@ components:
     RoleEnum:
       enum:
       - customer
+      - owner
       - staff
+      - manager
       - admin
       type: string
       description: |-
         * `customer` - Müşteri
+        * `owner` - Araç Sahibi
         * `staff` - Personel
+        * `manager` - Şube Yöneticisi
         * `admin` - Yönetici
+    StageEnum:
+      enum:
+      - delivery
+      - return
+      type: string
+      description: |-
+        * `delivery` - Teslim
+        * `return` - İade
     TokenRefresh:
       type: object
       properties:
@@ -3506,7 +5278,6 @@ components:
         * `automatic` - Otomatik
     User:
       type: object
-      description: Salt okunur kullanıcı çıktısı (parola asla dönmez).
       properties:
         id:
           type: integer
@@ -3545,12 +5316,21 @@ components:
           - $ref: '#/components/schemas/RoleEnum'
           readOnly: true
           title: Rol
+        branch:
+          allOf:
+          - $ref: '#/components/schemas/BranchBrief'
+          readOnly: true
+          nullable: true
         is_active:
           type: boolean
           readOnly: true
           title: Etkin
           description: Bu kullanıcının etkin olarak işlem görüp görmediğini belirler.
             Hesapları silmek yerine bunun işaretini kaldırın.
+        email_verified:
+          type: boolean
+          readOnly: true
+          title: E-posta doğrulandı
         date_joined:
           type: string
           format: date-time
@@ -3558,8 +5338,10 @@ components:
           title: Katılma tarihi
       required:
       - birth_date
+      - branch
       - date_joined
       - email
+      - email_verified
       - first_name
       - id
       - is_active
@@ -3586,7 +5368,6 @@ components:
       - last_name
     Vehicle:
       type: object
-      description: 'Okuma: category/branch iç içe nesne. Yazma: category_id / branch_id.'
       properties:
         id:
           type: integer
@@ -3684,6 +5465,241 @@ components:
       - transmission
       - weekly_price
       - year
+    VehicleApplication:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ApplicationStatusEnum'
+          readOnly: true
+          default: pending
+          title: Durum
+        status_display:
+          type: string
+          readOnly: true
+        branch:
+          allOf:
+          - $ref: '#/components/schemas/Branch'
+          readOnly: true
+        category:
+          type: string
+          readOnly: true
+        category_id:
+          type: integer
+          readOnly: true
+        brand:
+          type: string
+          readOnly: true
+          title: Marka
+        model:
+          type: string
+          readOnly: true
+        year:
+          type: integer
+          readOnly: true
+          title: Yıl
+        plate:
+          type: string
+          readOnly: true
+          title: Plaka
+        transmission:
+          allOf:
+          - $ref: '#/components/schemas/TransmissionEnum'
+          readOnly: true
+          title: Vites
+        transmission_display:
+          type: string
+          readOnly: true
+        fuel:
+          allOf:
+          - $ref: '#/components/schemas/FuelEnum'
+          readOnly: true
+          title: Yakıt
+        fuel_display:
+          type: string
+          readOnly: true
+        seats:
+          type: integer
+          readOnly: true
+          title: Koltuk sayısı
+        body_type:
+          allOf:
+          - $ref: '#/components/schemas/BodyTypeEnum'
+          readOnly: true
+          title: Kasa tipi
+        body_type_display:
+          type: string
+          readOnly: true
+        mileage:
+          type: integer
+          readOnly: true
+          title: Kilometre
+        daily_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+          title: Günlük kiralama bedeli
+        commission_rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          readOnly: true
+          title: Komisyon oranı (%)
+          description: Başvuru anındaki oran; sonradan değişse de bu araç için sabit
+            kalır
+        commission_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+        owner_daily_earning:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+        photo:
+          type: string
+          format: uri
+          nullable: true
+          readOnly: true
+          title: Araç fotoğrafı
+        note:
+          type: string
+          readOnly: true
+          title: Araç sahibinin notu
+        review_note:
+          type: string
+          readOnly: true
+          title: Şube değerlendirmesi
+        reviewed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: Inceleme zamanı
+        owner:
+          allOf:
+          - $ref: '#/components/schemas/PersonBrief'
+          nullable: true
+          readOnly: true
+        vehicle:
+          allOf:
+          - $ref: '#/components/schemas/ApplicationVehicle'
+          nullable: true
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - body_type
+      - body_type_display
+      - branch
+      - brand
+      - category
+      - category_id
+      - commission_amount
+      - commission_rate
+      - created_at
+      - daily_price
+      - fuel
+      - fuel_display
+      - id
+      - mileage
+      - model
+      - note
+      - owner
+      - owner_daily_earning
+      - photo
+      - plate
+      - review_note
+      - reviewed_at
+      - seats
+      - status
+      - status_display
+      - transmission
+      - transmission_display
+      - vehicle
+      - year
+    VehicleApplicationCreateRequest:
+      type: object
+      properties:
+        branch:
+          type: integer
+        category:
+          type: integer
+        brand:
+          type: string
+          minLength: 1
+          title: Marka
+          maxLength: 50
+        model:
+          type: string
+          minLength: 1
+          maxLength: 50
+        year:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          title: Yıl
+        plate:
+          type: string
+          minLength: 1
+          title: Plaka
+          maxLength: 15
+        transmission:
+          allOf:
+          - $ref: '#/components/schemas/TransmissionEnum'
+          title: Vites
+        fuel:
+          allOf:
+          - $ref: '#/components/schemas/FuelEnum'
+          title: Yakıt
+        seats:
+          type: integer
+          maximum: 9
+          minimum: 2
+          title: Koltuk sayısı
+        body_type:
+          allOf:
+          - $ref: '#/components/schemas/BodyTypeEnum'
+          title: Kasa tipi
+        mileage:
+          type: integer
+          maximum: 1000000
+          minimum: 0
+          title: Kilometre
+        daily_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          title: Günlük kiralama bedeli
+        photo:
+          type: string
+          format: binary
+          title: Araç fotoğrafı
+        note:
+          type: string
+          title: Araç sahibinin notu
+          maxLength: 1000
+      required:
+      - body_type
+      - branch
+      - brand
+      - category
+      - daily_price
+      - fuel
+      - mileage
+      - model
+      - photo
+      - plate
+      - seats
+      - transmission
+      - year
     VehicleBrief:
       type: object
       properties:
@@ -3719,7 +5735,6 @@ components:
       - plate
     VehicleRequest:
       type: object
-      description: 'Okuma: category/branch iç içe nesne. Yazma: category_id / branch_id.'
       properties:
         brand:
           type: string
@@ -3809,6 +5824,20 @@ components:
         * `available` - Müsait
         * `rented` - Kirada
         * `maintenance` - Bakımda
+    VerifyEmailRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+        code:
+          type: string
+          minLength: 1
+          pattern: ^\s*\d{6}\s*$
+      required:
+      - code
+      - email
   securitySchemes:
     jwtAuth:
       type: http
@@ -3829,3 +5858,7 @@ tags:
 - name: Contact
 - name: Admin
   description: Yönetim paneli uçları
+- name: Branch manager
+  description: 'Şube yöneticisi: şubenin rezervasyonları, mesajları, araç başvuruları'
+- name: Vehicle owner
+  description: 'Araç sahibi: aracını kiraya verme başvurusu, kiralamalar ve kazanç'

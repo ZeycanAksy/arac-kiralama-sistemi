@@ -15,7 +15,7 @@ from .serializers import AdminReviewSerializer, ReviewSerializer
 @extend_schema(tags=["Reviews"])
 class VehicleReviewListCreateView(generics.ListCreateAPIView):
     serializer_class = ReviewSerializer
-    filter_backends = []  # yalnızca sayfalama
+    filter_backends = []
 
     def get_permissions(self):
         return [AllowAny()] if self.request.method == "GET" else [IsCustomer()]
@@ -53,8 +53,6 @@ class ReviewDeleteView(generics.DestroyAPIView):
 )
 @extend_schema(tags=["Admin"])
 class AdminReviewViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
-    """Silmek için mevcut DELETE /reviews/{id} kullanılır."""
-
     queryset = Review.objects.select_related("user", "vehicle").order_by("-created_at", "-id")
     serializer_class = AdminReviewSerializer
     permission_classes = [IsAdmin]

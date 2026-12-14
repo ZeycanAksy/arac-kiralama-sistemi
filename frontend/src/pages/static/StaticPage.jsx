@@ -1,7 +1,6 @@
 import { Container, PageBanner, Seo } from '../../components/ui'
 import { ROUTES } from '../../utils/constants'
 
-/** Hukuki / kurumsal metin sayfaları için ortak iskelet */
 export function ProsePage({ title, description, updated, children }) {
   return (
     <>
@@ -12,9 +11,6 @@ export function ProsePage({ title, description, updated, children }) {
         <div className="space-y-8 leading-relaxed text-muted [&_h2]:mb-3 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:text-text [&_li]:mt-1.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_strong]:text-text [&_ul]:list-disc [&_ul]:pl-6">
           {children}
         </div>
-        <p className="mt-12 rounded-sm bg-surface px-4 py-3 text-xs text-muted">
-          Bu metin, üniversite projesi kapsamında hazırlanmış örnek içeriktir ve hukuki danışmanlık niteliği taşımaz.
-        </p>
       </Container>
     </>
   )

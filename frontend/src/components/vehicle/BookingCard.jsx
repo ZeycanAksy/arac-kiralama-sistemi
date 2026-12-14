@@ -25,11 +25,6 @@ function Banner({ tone, icon: Icon, children }) {
   )
 }
 
-/**
- * Araç detay sayfasındaki yapışkan rezervasyon kartı:
- * tarih seçimi -> müsaitlik kontrolü -> ek hizmetler -> sunucudan fiyat önizlemesi.
- * Fiyat istemcide HESAPLANMAZ; /reservations/quote (yalnızca giriş yapmış müşteri) yanıtı gösterilir.
- */
 export default function BookingCard({ vehicle, initial = {} }) {
   const { role, isAuthenticated } = useAuth()
   const navigate = useNavigate()
@@ -39,7 +34,7 @@ export default function BookingCard({ vehicle, initial = {} }) {
   const [start, setStart] = useState(() => fromApiDate(initial.start))
   const [end, setEnd] = useState(() => fromApiDate(initial.end))
   const [returnBranch, setReturnBranch] = useState(initial.return_branch ?? String(vehicle.branch.id))
-  const [picked, setPicked] = useState([]) // seçili ek hizmet id'leri
+  const [picked, setPicked] = useState([])
 
   const datesValid = Boolean(start && end && end > start && start >= today())
   const startStr = datesValid ? toApiDate(start) : ''
@@ -67,7 +62,6 @@ export default function BookingCard({ vehicle, initial = {} }) {
 
   const toggleExtra = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
 
-  // Rezervasyon sayfasına taşınacak sorgu (Faz 3 adımlı akış bunu okur)
   const tripQuery = useMemo(() => {
     const q = new URLSearchParams({ start: startStr, end: endStr, return_branch: returnBranch })
     if (picked.length) q.set('extras', picked.join(','))
@@ -173,7 +167,6 @@ export default function BookingCard({ vehicle, initial = {} }) {
       )}
 
       <div className="mt-5">{action}</div>
-      <p className="mt-3 text-center text-xs text-muted">Ödeme simülasyondur; gerçek kart bilgisi saklanmaz.</p>
     </aside>
   )
 }

@@ -1,7 +1,6 @@
 import { Star } from 'lucide-react'
 import { cn } from '../../utils/cn'
 
-/** Salt okunur yıldız puanı. value: 0-5 (ondalık olabilir). */
 export default function StarRating({ value = 0, size = 16, count, showValue = true, className }) {
   const rounded = Math.round((value ?? 0) * 2) / 2
   return (
@@ -21,7 +20,6 @@ export default function StarRating({ value = 0, size = 16, count, showValue = tr
   )
 }
 
-/** Tıklanabilir puan girişi (yorum formu): klavye ile ok tuşlarıyla da seçilir */
 export function StarInput({ value, onChange, label = 'Puan', error }) {
   return (
     <div>

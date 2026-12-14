@@ -6,7 +6,6 @@ from django.db import models
 class Review(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="reviews")
     vehicle = models.ForeignKey("vehicles.Vehicle", on_delete=models.CASCADE, related_name="reviews")
-    # Kiralama başına tek yorum: OneToOne bunu veritabanı seviyesinde garanti eder.
     reservation = models.OneToOneField("reservations.Reservation", on_delete=models.CASCADE, related_name="review")
     rating = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(5)])
     comment = models.TextField(blank=True, max_length=1000)

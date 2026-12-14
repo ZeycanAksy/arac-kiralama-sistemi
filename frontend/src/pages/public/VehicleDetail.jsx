@@ -158,7 +158,6 @@ export default function VehicleDetail() {
         </div>
       </div>
 
-      {/* Mobil: alt sabit çubuk, rezervasyon kartına kaydırır */}
       <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-4 border-t border-border bg-white px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-pop lg:hidden">
         <p>
           <span className="text-xl font-bold text-primary">{formatPrice(v.daily_price, { round: true })}</span>

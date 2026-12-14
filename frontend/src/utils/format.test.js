@@ -4,7 +4,6 @@ import { cleanParams, formatDate, formatPrice, fromApiDate, toApiDate } from './
 
 describe('tarih yardımcıları', () => {
   it('toApiDate yerel günü korur (UTC kayması yok)', () => {
-    // Gece yarısına yakın yerel saat: toISOString() bir önceki güne kayabilirdi
     expect(toApiDate(new Date(2026, 10, 10, 0, 30))).toBe('2026-11-10')
     expect(toApiDate(new Date(2026, 10, 10, 23, 59))).toBe('2026-11-10')
   })

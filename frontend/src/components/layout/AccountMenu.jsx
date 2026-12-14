@@ -6,7 +6,6 @@ import { useAuth } from '../../hooks/useAuth'
 import { ROLES, ROLE_LABELS, ROUTES } from '../../utils/constants'
 import { fullName, initials } from '../../utils/format'
 
-/** Ana menü satırındaki hesap menüsü: baş harf rozeti + ad + açılır liste. Klavye ve ekran okuyucu uyumlu. */
 export default function AccountMenu() {
   const { user, role, logout } = useAuth()
   const [open, setOpen] = useState(false)
@@ -52,7 +51,9 @@ export default function AccountMenu() {
             <p className="mt-1.5 inline-block rounded-sm bg-surface px-2 py-0.5 text-xs font-medium text-muted">{ROLE_LABELS[role]}</p>
           </div>
           {role === ROLES.CUSTOMER && <Link role="menuitem" to={ROUTES.MY_RESERVATIONS} className={item} onClick={close}><CalendarCheck size={16} aria-hidden="true" /> Rezervasyonlarım</Link>}
+          {role === ROLES.OWNER && <Link role="menuitem" to={ROUTES.OWNER} className={item} onClick={close}><LayoutDashboard size={16} aria-hidden="true" /> Araç Sahibi Paneli</Link>}
           {role === ROLES.STAFF && <Link role="menuitem" to={ROUTES.STAFF} className={item} onClick={close}><LayoutDashboard size={16} aria-hidden="true" /> Personel Paneli</Link>}
+          {role === ROLES.MANAGER && <Link role="menuitem" to={ROUTES.MANAGER} className={item} onClick={close}><LayoutDashboard size={16} aria-hidden="true" /> Şube Paneli</Link>}
           {role === ROLES.ADMIN && <Link role="menuitem" to={ROUTES.ADMIN} className={item} onClick={close}><LayoutDashboard size={16} aria-hidden="true" /> Yönetim Paneli</Link>}
           <Link role="menuitem" to={ROUTES.PROFILE} className={item} onClick={close}><User size={16} aria-hidden="true" /> Profilim</Link>
           <button

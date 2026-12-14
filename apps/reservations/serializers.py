@@ -6,8 +6,9 @@ from rest_framework import serializers
 
 from apps.vehicles.models import Branch, Vehicle
 from apps.vehicles.serializers import BranchSerializer
+from apps.vehicles.validators import validate_image
 
-from .models import CorporateQuoteRequest, Coupon, ExtraService, Payment, Reservation
+from .models import Coupon, ExtraService, Payment, Reservation, ReservationPhoto
 
 
 class ExtraServiceSerializer(serializers.ModelSerializer):
@@ -21,7 +22,6 @@ class ExtraServiceSerializer(serializers.ModelSerializer):
         return value
 
 
-# ----------------------------------------------------------------------------- girdi
 class ExtraItemSerializer(serializers.Serializer):
     extra_service = serializers.PrimaryKeyRelatedField(queryset=ExtraService.objects.filter(is_active=True))
     quantity = serializers.IntegerField(min_value=1, max_value=5, default=1)
@@ -35,8 +35,6 @@ def _no_duplicate_extras(items):
 
 
 class QuoteInputSerializer(serializers.Serializer):
-    """Fiyat önizleme ve rezervasyon oluşturma girdisi. Tutar alanı YOKTUR: fiyat sunucuda hesaplanır."""
-
     vehicle = serializers.PrimaryKeyRelatedField(queryset=Vehicle.objects.select_related("category", "branch"))
     pickup_branch = serializers.PrimaryKeyRelatedField(queryset=Branch.objects.all(), required=False)
     return_branch = serializers.PrimaryKeyRelatedField(queryset=Branch.objects.all(), required=False)
@@ -50,8 +48,6 @@ class QuoteInputSerializer(serializers.Serializer):
 
 
 class ReservationUpdateSerializer(serializers.Serializer):
-    """PATCH: araç değiştirilemez (yeni rezervasyon açılır). coupon_code boş/null = kuponu kaldır."""
-
     start_date = serializers.DateField(required=False)
     end_date = serializers.DateField(required=False)
     return_branch = serializers.PrimaryKeyRelatedField(queryset=Branch.objects.all(), required=False)
@@ -66,9 +62,28 @@ class RejectSerializer(serializers.Serializer):
     reason = serializers.CharField(required=False, allow_blank=True, max_length=255, default="")
 
 
+def _photos_field():
+    return serializers.ListField(child=serializers.ImageField(validators=[validate_image]), required=False,
+                                 default=list, help_text="Aracın fotoğrafları (jpg/png/webp, en fazla 5 MB, 1-8 adet)")
+
+
+class DeliverSerializer(serializers.Serializer):
+    photos = _photos_field()
+
+
 class ReturnSerializer(serializers.Serializer):
     return_km = serializers.IntegerField(min_value=0, max_value=2_000_000)
     damage_note = serializers.CharField(required=False, allow_blank=True, max_length=2000, default="")
+    photos = _photos_field()
+
+
+class ReservationPhotoSerializer(serializers.ModelSerializer):
+    stage_display = serializers.CharField(source="get_stage_display", read_only=True)
+
+    class Meta:
+        model = ReservationPhoto
+        fields = ["id", "stage", "stage_display", "image", "created_at"]
+        read_only_fields = fields
 
 
 def luhn_ok(number: str) -> bool:
@@ -78,8 +93,6 @@ def luhn_ok(number: str) -> bool:
 
 
 class PaymentInputSerializer(serializers.Serializer):
-    """Ödeme SİMÜLASYONU. Tutar alınmaz (sunucudaki toplam ücret). Kart bilgisi saklanmaz."""
-
     method = serializers.ChoiceField(choices=Payment.Method.choices, default=Payment.Method.CARD)
     card_number = serializers.CharField(required=False, write_only=True)
     card_expiry = serializers.CharField(required=False, write_only=True, help_text="AA/YY")
@@ -112,7 +125,6 @@ class CouponValidateSerializer(serializers.Serializer):
     code = serializers.CharField(max_length=30)
 
 
-# ----------------------------------------------------------------------------- çıktı
 class UserBriefSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     email = serializers.EmailField()
@@ -150,12 +162,15 @@ class ReservationSerializer(serializers.ModelSerializer):
     extras = ReservationExtraLineSerializer(source="reservation_extras", many=True, read_only=True)
     coupon_code = serializers.CharField(source="coupon.code", read_only=True, default=None)
     is_paid = serializers.SerializerMethodField()
+    has_review = serializers.SerializerMethodField()
+    photos = ReservationPhotoSerializer(many=True, read_only=True)
 
     class Meta:
         model = Reservation
         fields = ["id", "user", "vehicle", "pickup_branch", "return_branch", "start_date", "end_date", "days",
                   "status", "status_display", "extras", "coupon_code", "base_price", "extras_price",
-                  "discount_amount", "total_price", "is_paid", "return_km", "damage_note", "reject_reason",
+                  "discount_amount", "total_price", "is_paid", "has_review", "return_km", "damage_note",
+                  "reject_reason", "photos",
                   "created_at", "updated_at"]
         read_only_fields = fields
 
@@ -165,9 +180,15 @@ class ReservationSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.BooleanField())
     def get_is_paid(self, obj):
-        if hasattr(obj, "is_paid"):  # selector'daki annotate (liste başına ek sorgu yok)
+        if hasattr(obj, "is_paid"):
             return obj.is_paid
         return obj.payments.filter(status=Payment.Status.SUCCESS).exists()
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_has_review(self, obj):
+        if hasattr(obj, "has_review"):
+            return obj.has_review
+        return hasattr(obj, "review")
 
 
 class QuoteOutputSerializer(serializers.Serializer):
@@ -199,7 +220,7 @@ class CouponSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
-        get = lambda k: attrs.get(k, getattr(self.instance, k, None))  # noqa: E731
+        get = lambda k: attrs.get(k, getattr(self.instance, k, None))
         if get("valid_from") and get("valid_to") and get("valid_to") < get("valid_from"):
             raise serializers.ValidationError({"valid_to": ["Bitiş tarihi başlangıçtan önce olamaz."]})
         value, kind = get("value"), get("discount_type")
@@ -208,25 +229,3 @@ class CouponSerializer(serializers.ModelSerializer):
         if kind == "percent" and value is not None and value > 100:
             raise serializers.ValidationError({"value": ["Yüzde indirim 100'den büyük olamaz."]})
         return attrs
-
-
-class CorporateQuoteRequestSerializer(serializers.ModelSerializer):
-    status_display = serializers.CharField(source="get_status_display", read_only=True)
-
-    class Meta:
-        model = CorporateQuoteRequest
-        fields = [
-            "id",
-            "company_name",
-            "contact_name",
-            "email",
-            "phone",
-            "vehicle_count",
-            "rental_duration",
-            "selected_package",
-            "notes",
-            "status",
-            "status_display",
-            "created_at",
-        ]
-        read_only_fields = ["id", "status_display", "created_at"]

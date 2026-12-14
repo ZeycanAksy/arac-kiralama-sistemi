@@ -9,7 +9,6 @@ from .models import Review
 
 @transaction.atomic
 def create_review(user, vehicle, rating, comment=""):
-    """Yalnızca bu aracı kiralayıp TAMAMLAMIŞ müşteri; her tamamlanmış kiralama için tek yorum."""
     completed = (Reservation.objects.select_for_update(of=("self",))
                  .filter(user=user, vehicle=vehicle, status=Reservation.Status.COMPLETED)
                  .order_by("end_date"))

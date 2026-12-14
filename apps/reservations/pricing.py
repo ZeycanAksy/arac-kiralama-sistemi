@@ -1,4 +1,3 @@
-"""Saf fiyat hesabı (veritabanına dokunmaz, kolay test edilir). Para birimi: Decimal, 2 hane."""
 from decimal import ROUND_HALF_UP, Decimal
 
 CENT = Decimal("0.01")
@@ -11,12 +10,6 @@ def money(value) -> Decimal:
 
 
 def cheapest_base_price(days: int, daily: Decimal, weekly: Decimal, monthly: Decimal):
-    """Süreyi karşılayan EN UCUZ günlük/haftalık/aylık paket kombinasyonu (dinamik programlama).
-
-    Paketler taşabilir: 6 günlük kiralama, haftalık paket günlük toplamdan ucuzsa haftalık ücretle
-    hesaplanır. Böylece müşteri her zaman en düşük tutarı öder ve fiyat süreyle azalmayan bir
-    fonksiyondur. Dönen: (toplam, paket dökümü).
-    """
     cost = [Decimal(0)] * (days + 1)
     choice = [None] * (days + 1)
     for n in range(1, days + 1):
@@ -25,7 +18,7 @@ def cheapest_base_price(days: int, daily: Decimal, weekly: Decimal, monthly: Dec
             (cost[max(0, n - WEEK_DAYS)] + weekly, "weekly", WEEK_DAYS),
             (cost[max(0, n - MONTH_DAYS)] + monthly, "monthly", MONTH_DAYS),
         ]
-        best = min(options, key=lambda o: o[0])  # eşitlikte listedeki ilk (daha kısa paket) kazanır
+        best = min(options, key=lambda o: o[0])
         cost[n], choice[n] = best[0], (best[1], best[2])
 
     counts = {"monthly": 0, "weekly": 0, "daily": 0}
@@ -44,7 +37,6 @@ def cheapest_base_price(days: int, daily: Decimal, weekly: Decimal, monthly: Dec
 
 
 def discount_for(coupon, subtotal: Decimal) -> Decimal:
-    """Kupon indirimi; asla ara toplamı aşmaz (toplam negatif olamaz)."""
     if coupon is None:
         return Decimal("0.00")
     if coupon.discount_type == "percent":

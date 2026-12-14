@@ -1,7 +1,4 @@
-﻿# baslat.ps1 ile acilan her seyi kapatir: Vite (5173), Django (8000) ve PostgreSQL.
-# Kullanim:  powershell -ExecutionPolicy Bypass -File .\durdur.ps1
-
-foreach ($port in 5173, 8000) {
+﻿foreach ($port in 5180, 8000) {
     $listeners = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue
     foreach ($l in $listeners) {
         $p = Get-Process -Id $l.OwningProcess -ErrorAction SilentlyContinue

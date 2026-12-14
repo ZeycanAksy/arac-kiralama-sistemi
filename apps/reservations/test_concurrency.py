@@ -1,7 +1,3 @@
-"""Eşzamanlılık: iki personel aynı anda çakışan iki talebi onaylarsa yalnızca biri onaylanmalı.
-
-Satır kilidi (select_for_update) yalnızca PostgreSQL'de vardır; SQLite'ta bu test atlanır.
-"""
 import threading
 from datetime import date, timedelta
 
@@ -40,7 +36,7 @@ class DoubleBookingRaceTests(TransactionTestCase):
     def test_only_one_of_two_concurrent_approvals_wins(self):
         for _ in range(ROUNDS):
             Reservation.objects.all().delete()
-            a, b = self.pending(5, 9), self.pending(7, 11)  # çakışıyorlar
+            a, b = self.pending(5, 9), self.pending(7, 11)
             barrier = threading.Barrier(2)
             results = []
 
@@ -52,7 +48,7 @@ class DoubleBookingRaceTests(TransactionTestCase):
                 except ConflictError:
                     results.append("conflict")
                 finally:
-                    connections.close_all()  # thread'in kendi bağlantısını kapat
+                    connections.close_all()
 
             threads = [threading.Thread(target=worker, args=(r.pk,)) for r in (a, b)]
             [t.start() for t in threads]

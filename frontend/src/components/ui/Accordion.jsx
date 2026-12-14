@@ -26,7 +26,6 @@ function Item({ question, answer, open, onToggle }) {
   )
 }
 
-/** items: [{ question, answer }] - bir seferde bir madde açık kalır */
 export default function Accordion({ items, className }) {
   const [openIndex, setOpenIndex] = useState(null)
   return (

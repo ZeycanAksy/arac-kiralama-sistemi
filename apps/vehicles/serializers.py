@@ -28,60 +28,23 @@ class BranchSerializer(serializers.ModelSerializer):
 
 
 class VehicleSerializer(serializers.ModelSerializer):
-    """Okuma: category/branch iç içe nesne. Yazma: category_id / branch_id."""
-
     category = CategorySerializer(read_only=True)
     branch = BranchSerializer(read_only=True)
     category_id = serializers.PrimaryKeyRelatedField(
-        queryset=Category.objects.all(), source="category", write_only=True
-    )
+        queryset=Category.objects.all(), source="category", write_only=True)
     branch_id = serializers.PrimaryKeyRelatedField(
-        queryset=Branch.objects.all(), source="branch", write_only=True
-    )
-
-    owner_email = serializers.EmailField(source="owner.email", read_only=True, default=None)
-    owner_company = serializers.SerializerMethodField()
+        queryset=Branch.objects.all(), source="branch", write_only=True)
 
     avg_rating = serializers.FloatField(read_only=True, default=None)
     review_count = serializers.IntegerField(read_only=True, default=0)
 
     class Meta:
         model = Vehicle
-        fields = [
-            "id",
-            "brand",
-            "model",
-            "year",
-            "plate",
-            "transmission",
-            "fuel",
-            "seats",
-            "body_type",
-            "mileage",
-            "daily_price",
-            "weekly_price",
-            "monthly_price",
-            "image",
-            "status",
-            "approval_status",
-            "owner_email",
-            "owner_company",
-            "category",
-            "branch",
-            "category_id",
-            "branch_id",
-            "avg_rating",
-            "review_count",
-            "created_at",
-        ]
-        read_only_fields = ["id", "approval_status", "owner_email", "owner_company", "created_at"]
+        fields = ["id", "brand", "model", "year", "plate", "transmission", "fuel", "seats", "body_type",
+                  "mileage", "daily_price", "weekly_price", "monthly_price", "image", "status", "category", "branch",
+                  "category_id", "branch_id", "avg_rating", "review_count", "created_at"]
+        read_only_fields = ["id", "created_at"]
         extra_kwargs = {"plate": {"validators": []}}
-
-    def get_owner_company(self, obj):
-        if not obj.owner:
-            return None
-        company = getattr(obj.owner, "company_profile", None)
-        return company.company_name if company else obj.owner.email
 
     def validate_plate(self, value):
         value = re.sub(r"\s+", " ", value.strip().upper())
@@ -114,22 +77,18 @@ class VehicleSerializer(serializers.ModelSerializer):
         return self._positive(v, "Aylık fiyat")
 
     def validate(self, attrs):
-        get = lambda k: attrs.get(k, getattr(self.instance, k, None))  # noqa: E731
+        get = lambda k: attrs.get(k, getattr(self.instance, k, None))
         daily, weekly, monthly = get("daily_price"), get("weekly_price"), get("monthly_price")
         if daily and weekly and weekly > daily * 7:
             raise serializers.ValidationError(
-                {"weekly_price": ["Haftalık fiyat, 7 günlük toplamdan (günlük x 7) yüksek olamaz."]}
-            )
+                {"weekly_price": ["Haftalık fiyat, 7 günlük toplamdan (günlük x 7) yüksek olamaz."]})
         if daily and monthly and monthly > daily * 30:
             raise serializers.ValidationError(
-                {"monthly_price": ["Aylık fiyat, 30 günlük toplamdan (günlük x 30) yüksek olamaz."]}
-            )
+                {"monthly_price": ["Aylık fiyat, 30 günlük toplamdan (günlük x 30) yüksek olamaz."]})
         return attrs
 
 
 class AvailabilityQuerySerializer(serializers.Serializer):
-    """GET /vehicles/available sorgu parametrelerini doğrular (filtreler ayrıca FilterSet'te)."""
-
     MAX_RANGE_DAYS = 365
 
     start = serializers.DateField(label="Başlangıç tarihi (YYYY-AA-GG)")
@@ -147,6 +106,5 @@ class AvailabilityQuerySerializer(serializers.Serializer):
             raise serializers.ValidationError({"end": ["Bitiş tarihi başlangıçtan sonra olmalıdır."]})
         if (attrs["end"] - attrs["start"]).days > self.MAX_RANGE_DAYS:
             raise serializers.ValidationError(
-                {"end": [f"Kiralama süresi en fazla {self.MAX_RANGE_DAYS} gün olabilir."]}
-            )
+                {"end": [f"Kiralama süresi en fazla {self.MAX_RANGE_DAYS} gün olabilir."]})
         return attrs

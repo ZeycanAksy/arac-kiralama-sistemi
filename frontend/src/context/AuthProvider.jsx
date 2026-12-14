@@ -14,16 +14,15 @@ export default function AuthProvider({ children }) {
     tokenStore.clear()
     setUser(null)
     setStatus('guest')
-    queryClient.clear() // önceki kullanıcının önbelleği sızmasın
+    queryClient.clear()
   }, [queryClient])
 
-  // Sayfa yenilendiğinde: refresh token varsa sessizce yeni access al ve kullanıcıyı getir
   useEffect(() => {
     let cancelled = false
     if (!tokenStore.getRefresh()) return undefined
     ;(async () => {
       try {
-        await refreshAccessToken() // paylaşılan tek istek: StrictMode'daki çift çalışma da güvenli
+        await refreshAccessToken()
         const me = await authApi.getMe()
         if (!cancelled) {
           setUser(me)
@@ -33,7 +32,6 @@ export default function AuthProvider({ children }) {
         const rejected = error?.response?.status === 401 || error?.response?.status === 400
         if (!cancelled) {
           if (rejected || !error?.response) {
-            // Ağ hatasında token'ı silmiyoruz: bağlantı gelince tekrar denenebilir
             if (rejected) tokenStore.clear()
             setUser(null)
             setStatus('guest')
@@ -46,35 +44,43 @@ export default function AuthProvider({ children }) {
     }
   }, [])
 
-  // axios interceptor refresh'i başaramazsa oturumu kapat
   useEffect(() => {
     window.addEventListener(AUTH_LOGOUT_EVENT, clearSession)
     return () => window.removeEventListener(AUTH_LOGOUT_EVENT, clearSession)
   }, [clearSession])
 
-  const login = useCallback(async (email, password) => {
-    const data = await authApi.login(email, password)
+  const startSession = useCallback((data) => {
     tokenStore.setTokens(data)
     setUser(data.user)
     setStatus('authenticated')
     return data.user
   }, [])
 
-  // Kayıt başarılıysa kullanıcıyı ayrıca giriş yaptırır (tek adımda hesap + oturum)
-  const register = useCallback(
-    async (payload) => {
-      await authApi.register(payload)
-      return login(payload.email, payload.password)
-    },
-    [login],
+  const login = useCallback(async (email, password) => {
+    const data = await authApi.login(email, password)
+    if (data.code_required) {
+      return { codeRequired: true, challenge: data.challenge, email: data.email, emailSent: data.email_sent }
+    }
+    return startSession(data)
+  }, [startSession])
+
+  const verifyLogin = useCallback(
+    async (challenge, code) => startSession(await authApi.verifyLogin(challenge, code)),
+    [startSession],
+  )
+
+  const register = useCallback((payload) => authApi.register(payload), [])
+
+  const verifyEmail = useCallback(
+    async (email, code) => startSession(await authApi.verifyEmail(email, code)),
+    [startSession],
   )
 
   const logout = useCallback(async () => {
     const refresh = tokenStore.getRefresh()
     try {
-      if (refresh) await authApi.logout(refresh) // sunucuda refresh token'ı iptal et
+      if (refresh) await authApi.logout(refresh)
     } catch {
-      /* ağ/401 olsa bile yerel oturum her durumda kapanır */
     }
     clearSession()
   }, [clearSession])
@@ -94,11 +100,13 @@ export default function AuthProvider({ children }) {
       isAuthenticated: status === 'authenticated',
       login,
       register,
+      verifyEmail,
+      verifyLogin,
       logout,
       reloadUser,
       setUser,
     }),
-    [user, status, login, register, logout, reloadUser],
+    [user, status, login, register, verifyEmail, verifyLogin, logout, reloadUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

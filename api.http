@@ -27,6 +27,50 @@ Content-Type: application/json
   "license_date": "2018-05-01"
 }
 
+### E-posta doğrula (kod kayıttan sonra e-postaya gelir; doğrulanmadan giriş 403 döner)
+POST {{host}}/auth/verify-email
+Content-Type: application/json
+
+{
+  "email": "ayse@example.com",
+  "code": "482913"
+}
+
+### Doğrulama kodunu yeniden gönder (dakikada bir)
+POST {{host}}/auth/resend-verification
+Content-Type: application/json
+
+{
+  "email": "ayse@example.com"
+}
+
+### Giriş (gerçek e-posta adresli hesap): 202 + e-postaya giriş kodu gider
+# @name loginTwoStep
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "ayse@example.org.tr",
+  "password": "Gizli-Parola-9!"
+}
+
+### Giriş kodunu doğrula (bilet bir önceki yanıttan alınır)
+POST {{host}}/auth/login/verify
+Content-Type: application/json
+
+{
+  "challenge": "{{loginTwoStep.response.body.challenge}}",
+  "code": "482913"
+}
+
+### Giriş kodunu yeniden gönder (dakikada bir)
+POST {{host}}/auth/login/resend
+Content-Type: application/json
+
+{
+  "challenge": "{{loginTwoStep.response.body.challenge}}"
+}
+
 ### Müşteri girişi  (seed kullanıcısı)
 # @name loginCustomer
 POST {{host}}/auth/login
@@ -48,10 +92,18 @@ Content-Type: application/json
 
 { "email": "admin@example.com", "password": "Admin12345!" }
 
+### Şube yöneticisi girişi (Kadıköy)
+# @name loginManager
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "email": "sube.kadikoy@example.com", "password": "Sube12345!" }
+
 @customer = {{loginCustomer.response.body.access}}
 @customerRefresh = {{loginCustomer.response.body.refresh}}
 @staff = {{loginStaff.response.body.access}}
 @admin = {{loginAdmin.response.body.access}}
+@manager = {{loginManager.response.body.access}}
 
 ### Access token yenile
 POST {{host}}/auth/refresh
@@ -70,7 +122,7 @@ Content-Type: application/json
 
 { "phone": "05559998877" }
 
-### Parola değiştir (başarılı olursa tüm oturumlar kapanır)
+### Parola değiştir (diğer oturumlar kapanır; yanıtta bu cihaz için yeni token döner)
 POST {{host}}/auth/change-password
 Authorization: Bearer {{customer}}
 Content-Type: application/json
@@ -211,7 +263,7 @@ Content-Type: application/json
 
 { "end_date": "2026-11-21" }
 
-### Ödeme (simülasyon). Test kartı: 4242 4242 4242 4242 başarılı, 4000 0000 0000 0002 reddedilir
+### Ödeme (kart)
 POST {{host}}/reservations/{{rid}}/pay
 Authorization: Bearer {{customer}}
 Content-Type: application/json
@@ -237,16 +289,37 @@ Content-Type: application/json
 
 { "reason": "Ehliyet belgesi doğrulanamadı" }
 
-### Teslim et (Onaylandı -> Teslim Edildi, başlangıç tarihi gelmiş olmalı)
+### Teslim et (Onaylandı -> Teslim Edildi, başlangıç tarihi gelmiş olmalı; en az 1 fotoğraf zorunlu)
 POST {{host}}/reservations/{{rid}}/deliver
 Authorization: Bearer {{staff}}
+Content-Type: multipart/form-data; boundary=sinir
 
-### İade al (Teslim Edildi -> Tamamlandı)
+--sinir
+Content-Disposition: form-data; name="photos"; filename="on.png"
+Content-Type: image/png
+
+< ./araba.png
+--sinir--
+
+### İade al (Teslim Edildi -> Tamamlandı; en az 1 fotoğraf zorunlu)
 POST {{host}}/reservations/{{rid}}/return
 Authorization: Bearer {{staff}}
-Content-Type: application/json
+Content-Type: multipart/form-data; boundary=sinir
 
-{ "return_km": 15400, "damage_note": "Ön tamponda küçük çizik" }
+--sinir
+Content-Disposition: form-data; name="return_km"
+
+15400
+--sinir
+Content-Disposition: form-data; name="damage_note"
+
+Ön tamponda küçük çizik
+--sinir
+Content-Disposition: form-data; name="photos"; filename="iade.png"
+Content-Type: image/png
+
+< ./araba.png
+--sinir--
 
 ### Tüm rezervasyonlar (yönetim görünümü, filtreli)
 GET {{host}}/admin/reservations?status=approved&start_from=2026-11-01&start_to=2026-11-30
@@ -316,3 +389,163 @@ Authorization: Bearer {{admin}}
 Content-Type: application/json
 
 { "name": "Çocuk koltuğu", "description": "4-12 yaş", "price_per_day": "70.00" }
+
+
+### ---------------------------------------------------------------------
+### ŞUBE YÖNETİCİSİ (yalnızca kendi şubesi) ve MÜŞTERİ MESAJLARI
+### ---------------------------------------------------------------------
+
+### Müşteri: rezervasyonu için şubeye mesaj (alış şubesine gider)
+POST {{host}}/messages
+Authorization: Bearer {{customer}}
+Content-Type: application/json
+
+{ "subject": "Teslim saati", "message": "Aracı sabah 08.00'de teslim alabilir miyim?", "reservation": 1 }
+
+### Müşteri: mesajlarım ve şube yanıtları
+GET {{host}}/messages?reservation=1
+Authorization: Bearer {{customer}}
+
+### Şube özeti
+GET {{host}}/manager/dashboard
+Authorization: Bearer {{manager}}
+
+### Şubemin bekleyen rezervasyonları
+GET {{host}}/manager/reservations?status=pending
+Authorization: Bearer {{manager}}
+
+### Aktif rezervasyonlar (çoklu durum)
+GET {{host}}/manager/reservations?statuses=pending,approved,delivered
+Authorization: Bearer {{manager}}
+
+### Onayla (başka şubenin rezervasyonu 404)
+POST {{host}}/manager/reservations/1/approve
+Authorization: Bearer {{manager}}
+
+### Şubeme gelen, yanıt bekleyen mesajlar
+GET {{host}}/manager/messages?answered=false
+Authorization: Bearer {{manager}}
+
+### Mesajı yanıtla (bir kez)
+POST {{host}}/manager/messages/1/reply
+Authorization: Bearer {{manager}}
+Content-Type: application/json
+
+{ "reply": "Evet, 08.00'de aracınız hazır olacak." }
+
+### ---------------------------------------------------------------------
+### 8. ARAÇ SAHİBİ (aracını RentGo'ya kiraya veren)
+### ---------------------------------------------------------------------
+
+### Güncel komisyon oranı (herkese açık)
+GET {{host}}/owner/commission
+
+### Araç sahibi kaydı (herkese açık)
+POST {{host}}/auth/register-owner
+Content-Type: application/json
+
+{ "email": "deniz.aksoy@example.com", "password": "Guclu.Parola1", "password2": "Guclu.Parola1",
+  "first_name": "Deniz", "last_name": "Aksoy", "phone": "0532 123 45 67" }
+
+### Araç sahibi girişi (seed kullanıcısı)
+# @name loginOwner
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "email": "arac.sahibi@example.com", "password": "Sahip12345!" }
+
+@owner = {{loginOwner.response.body.access}}
+
+### Başvuru yap (multipart; fotoğraf zorunlu, şube = aracı teslim edeceği şube)
+POST {{host}}/owner/applications
+Authorization: Bearer {{owner}}
+Content-Type: multipart/form-data; boundary=sinir
+
+--sinir
+Content-Disposition: form-data; name="branch"
+
+2
+--sinir
+Content-Disposition: form-data; name="category"
+
+1
+--sinir
+Content-Disposition: form-data; name="brand"
+
+Volkswagen
+--sinir
+Content-Disposition: form-data; name="model"
+
+Polo
+--sinir
+Content-Disposition: form-data; name="year"
+
+2021
+--sinir
+Content-Disposition: form-data; name="plate"
+
+34 PLO 321
+--sinir
+Content-Disposition: form-data; name="transmission"
+
+manual
+--sinir
+Content-Disposition: form-data; name="fuel"
+
+petrol
+--sinir
+Content-Disposition: form-data; name="seats"
+
+5
+--sinir
+Content-Disposition: form-data; name="body_type"
+
+hatchback
+--sinir
+Content-Disposition: form-data; name="mileage"
+
+52000
+--sinir
+Content-Disposition: form-data; name="daily_price"
+
+1700
+--sinir
+Content-Disposition: form-data; name="photo"; filename="polo.png"
+Content-Type: image/png
+
+< ./araba.png
+--sinir--
+
+### Başvurularım (filtre: status)
+GET {{host}}/owner/applications
+Authorization: Bearer {{owner}}
+
+### Başvuruyu geri çek (yalnızca İncelemede)
+POST {{host}}/owner/applications/2/withdraw
+Authorization: Bearer {{owner}}
+
+### Araçlarımın kiralamaları (bedel, komisyon, kalan, fotoğraflar)
+GET {{host}}/owner/rentals
+Authorization: Bearer {{owner}}
+
+### Kazanç özeti
+GET {{host}}/owner/summary
+Authorization: Bearer {{owner}}
+
+### Şube: bekleyen araç başvuruları (yalnızca kendi şubesi)
+GET {{host}}/manager/vehicle-applications?status=pending
+Authorization: Bearer {{manager}}
+
+### Şube: başvuruyu onayla (araç filoya eklenir)
+POST {{host}}/manager/vehicle-applications/2/approve
+Authorization: Bearer {{manager}}
+Content-Type: application/json
+
+{ "note": "Ekspertiz temiz, anahtar teslim alındı." }
+
+### Şube: başvuruyu reddet (gerekçe zorunlu)
+POST {{host}}/manager/vehicle-applications/2/reject
+Authorization: Bearer {{manager}}
+Content-Type: application/json
+
+{ "reason": "Ekspertizde kaporta hasarı tespit edildi." }

@@ -5,6 +5,7 @@ import { listVehicleReviews } from '../../api/vehicles'
 import { Accordion, Button, Container, StarRating } from '../ui'
 import { Reveal, RevealGroup, RevealItem } from '../motion/Reveal'
 import { EXTRA_ROUTES } from '../layout/siteNav'
+import CampaignCard from './CampaignCard'
 import { CAMPAIGNS } from '../../data/campaigns'
 import { FAQ_ITEMS } from '../../data/faq'
 import { qk, useBranches, useCategories, useVehicleList } from '../../hooks/queries'
@@ -23,7 +24,6 @@ export function SectionHeading({ title, description, action, id }) {
   )
 }
 
-/** Kampanya kartları: yalnızca sistemde gerçekten var olan özellikler (bkz. data/campaigns.js) */
 export function CampaignStrip() {
   return (
     <section className="py-14" aria-labelledby="camp-title">
@@ -34,14 +34,7 @@ export function CampaignStrip() {
           action={<Link to={EXTRA_ROUTES.CAMPAIGNS} className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline">Tümünü gör <ArrowRight size={15} aria-hidden="true" /></Link>}
         />
         <RevealGroup as="ul" className="grid gap-5 md:grid-cols-3">
-          {CAMPAIGNS.map((c) => (
-            <RevealItem as="li" key={c.id} className="flex flex-col border-t-[3px] border-primary bg-surface p-6">
-              <p className="text-xs font-semibold uppercase tracking-wider text-primary">{c.tag}</p>
-              <h3 className="mt-2 text-lg font-semibold text-text">{c.title}</h3>
-              <p className="mt-2 flex-1 text-sm leading-relaxed text-muted">{c.text}</p>
-              {c.code && <p className="mt-4 text-sm text-muted">Kod: <span className="rounded-sm border border-dashed border-primary bg-white px-2 py-0.5 font-mono font-semibold text-primary">{c.code}</span></p>}
-            </RevealItem>
-          ))}
+          {CAMPAIGNS.slice(0, 3).map((c) => <CampaignCard key={c.id} campaign={c} />)}
         </RevealGroup>
       </Container>
     </section>
@@ -49,49 +42,32 @@ export function CampaignStrip() {
 }
 
 export function CategoryCards() {
-  const { data, isLoading } = useCategories()
-  const categories = Array.isArray(data) ? data : data?.results || []
-
+  const { data: categories = [], isLoading } = useCategories()
   return (
     <section className="bg-surface py-14" aria-labelledby="cat-title">
       <Container>
-        <SectionHeading
-          id="cat-title"
-          title="İhtiyacınıza uygun araç sınıfı"
-          description="Bütçenize ve yolculuğunuza göre kategoriyi seçin."
-        />
-
-        {isLoading ? (
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {Array.from({ length: 4 }, (_, i) => (
-              <li key={i} className="h-36 animate-pulse rounded-md bg-surface-alt" aria-hidden="true" />
-            ))}
-          </ul>
-        ) : categories.length === 0 ? (
-          <p className="rounded-md border border-border bg-white p-6 text-sm text-muted">
-            Şu anda listelenecek araç kategorisi bulunmuyor.
-          </p>
-        ) : (
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {categories.map((c) => (
-              <li key={c.id}>
-                <Link
-                  to={`${ROUTES.VEHICLES}?category=${c.id}`}
-                  className="group flex h-full flex-col rounded-md border border-border bg-white p-5 shadow-card transition-colors hover:border-primary"
-                >
-                  <h3 className="text-lg font-semibold text-text">{c.name}</h3>
-                  <p className="mt-1 flex-1 text-sm text-muted">{c.description || 'Geniş araç seçenekleri'}</p>
-                  <p className="mt-4 text-xs text-muted">
-                    {c.min_age}+ yaş{c.min_license_years > 0 ? ` · ${c.min_license_years}+ yıl ehliyet` : ''}
-                  </p>
-                  <span className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-primary">
-                    Araçları gör <ArrowRight size={15} aria-hidden="true" className="transition-transform group-hover:translate-x-0.5" />
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
+        <SectionHeading id="cat-title" title="İhtiyacınıza uygun araç sınıfı" description="Bütçenize ve yolculuğunuza göre kategoriyi seçin." />
+        <RevealGroup as="ul" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {isLoading
+            ? Array.from({ length: 4 }, (_, i) => <li key={i} className="h-36 animate-pulse rounded-md bg-surface-alt" aria-hidden="true" />)
+            : categories.map((c) => (
+                <RevealItem as="li" key={c.id}>
+                  <Link
+                    to={`${ROUTES.VEHICLES}?category=${c.id}`}
+                    className="group flex h-full flex-col rounded-md border border-border bg-white p-5 shadow-card transition-colors hover:border-primary"
+                  >
+                    <h3 className="text-lg font-semibold text-text">{c.name}</h3>
+                    <p className="mt-1 flex-1 text-sm text-muted">{c.description || 'Geniş araç seçenekleri'}</p>
+                    <p className="mt-4 text-xs text-muted">
+                      {c.min_age}+ yaş{c.min_license_years > 0 ? ` · ${c.min_license_years}+ yıl ehliyet` : ''}
+                    </p>
+                    <span className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-primary">
+                      Araçları gör <ArrowRight size={15} aria-hidden="true" className="transition-transform group-hover:translate-x-0.5" />
+                    </span>
+                  </Link>
+                </RevealItem>
+              ))}
+        </RevealGroup>
       </Container>
     </section>
   )
@@ -154,7 +130,6 @@ export function Steps() {
   )
 }
 
-/** Şubeler: /branches ucundan; tam liste için Şubeler sayfasına bağlanır */
 export function BranchesPreview() {
   const { data: branches = [] } = useBranches()
   if (!branches.length) return null
@@ -182,10 +157,6 @@ export function BranchesPreview() {
   )
 }
 
-/**
-- Müşteri yorumları: backend'de genel yorum listesi olmadığından, araçların yorumlarından derlenir.
-- Hiç yorum yoksa bölüm hiç gösterilmez.
- */
 export function Testimonials() {
   const { data } = useVehicleList({ ordering: '-created_at' }, 6)
   const vehicles = (data?.results ?? []).filter((v) => v.review_count > 0).slice(0, 4)

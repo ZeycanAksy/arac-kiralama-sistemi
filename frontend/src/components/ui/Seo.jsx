@@ -1,7 +1,6 @@
 import { Helmet } from 'react-helmet-async'
 import { APP_NAME } from '../../utils/constants'
 
-/** Sayfa başlığı ve açıklaması: <Seo title="Araçlarımız" description="..." /> */
 export default function Seo({ title, description, noIndex = false }) {
   const full = title ? `${title} | ${APP_NAME}` : `${APP_NAME} | Online Araç Kiralama`
   return (

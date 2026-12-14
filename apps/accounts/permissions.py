@@ -16,12 +16,24 @@ class IsAdmin(BasePermission):
 
 
 class IsStaff(BasePermission):
-    """Personel VEYA yönetici (yönetici personelin tüm yetkilerine sahiptir)."""
-
     message = "Bu işlem için personel yetkisi gerekir."
 
     def has_permission(self, request, view):
         return _role(request) in (User.Role.STAFF, User.Role.ADMIN)
+
+
+class IsBranchManager(BasePermission):
+    message = "Bu işlem için şube yöneticisi yetkisi gerekir."
+
+    def has_permission(self, request, view):
+        role = _role(request)
+        if role == User.Role.MANAGER:
+            return request.user.branch_id is not None
+        return role == User.Role.ADMIN
+
+
+def managed_branch_id(user):
+    return user.branch_id if user.role == User.Role.MANAGER else None
 
 
 class IsCustomer(BasePermission):
@@ -31,9 +43,14 @@ class IsCustomer(BasePermission):
         return _role(request) == User.Role.CUSTOMER
 
 
-class IsOwnerOrStaff(BasePermission):
-    """Nesne düzeyi: nesnenin sahibi (obj.user) ya da personel/yönetici."""
+class IsVehicleOwner(BasePermission):
+    message = "Bu işlem yalnızca araç sahibi hesaplarıyla yapılabilir."
 
+    def has_permission(self, request, view):
+        return _role(request) == User.Role.OWNER
+
+
+class IsOwnerOrStaff(BasePermission):
     message = "Bu kayda erişim yetkiniz yok."
 
     def has_object_permission(self, request, view, obj):
@@ -44,8 +61,6 @@ class IsOwnerOrStaff(BasePermission):
 
 
 class IsAdminOrReadOnly(BasePermission):
-    """Okuma herkese açık, yazma yalnızca yönetici (araç/kategori/şube için)."""
-
     message = "Bu işlem için yönetici yetkisi gerekir."
 
     def has_permission(self, request, view):

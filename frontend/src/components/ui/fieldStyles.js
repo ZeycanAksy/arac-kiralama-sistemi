@@ -1,6 +1,5 @@
 import { cn } from '../../utils/cn'
 
-/** Form kontrolü: 4px köşe, ince çerçeve, odakta marka rengi */
 export const controlClass = (error, hasIcon) =>
   cn(
     'h-11 w-full rounded-sm border bg-white px-3 text-[15px] text-text placeholder:text-muted/80 transition-colors',

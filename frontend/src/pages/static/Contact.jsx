@@ -24,7 +24,6 @@ export default function Contact() {
   const [sent, setSent] = useState(false)
   const { register, handleSubmit, reset, setError, formState: { errors } } = useForm({
     resolver: zodResolver(contactSchema),
-    // Giriş yapmış kullanıcının bilgileri hazır gelir
     defaultValues: { name: user ? fullName(user) : '', email: user?.email ?? '', subject: '', message: '' },
   })
 
@@ -54,11 +53,11 @@ export default function Contact() {
           ) : (
             <form onSubmit={handleSubmit((v) => mutation.mutate(v))} noValidate className="space-y-5">
               <div className="grid gap-5 sm:grid-cols-2">
-                <Input label="Ad soyad" autoComplete="name" required {...register('name')} error={errors.name?.message} />
-                <Input label="E-posta" type="email" autoComplete="email" required {...register('email')} error={errors.email?.message} />
+                <Input label="Ad soyad" autoComplete="name" placeholder="Adınız ve soyadınız" required {...register('name')} error={errors.name?.message} />
+                <Input label="E-posta" type="email" autoComplete="email" placeholder="ornek@mail.com" required {...register('email')} error={errors.email?.message} />
               </div>
-              <Input label="Konu" required {...register('subject')} error={errors.subject?.message} />
-              <Textarea label="Mesajınız" rows={6} required {...register('message')} error={errors.message?.message} />
+              <Input label="Konu" placeholder="Örn. Rezervasyon değişikliği" required {...register('subject')} error={errors.subject?.message} />
+              <Textarea label="Mesajınız" rows={6} placeholder="Size nasıl yardımcı olabiliriz?" required {...register('message')} error={errors.message?.message} />
               <Button type="submit" size="lg" loading={mutation.isPending}>Mesajı Gönder</Button>
             </form>
           )}

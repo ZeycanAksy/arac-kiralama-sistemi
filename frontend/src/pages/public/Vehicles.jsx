@@ -17,17 +17,10 @@ export default function Vehicles() {
   const [drawer, setDrawer] = useState(false)
   const { data: categories = [] } = useCategories()
 
-  const { start, end, pickup_branch, return_branch, age } = filters
-  const isBranchSelected = Boolean(pickup_branch)
-
-  // Şube seçilmediyse modelleri tekilleştirebilmek için daha geniş havuz çek
-  const effectivePageSize = isBranchSelected ? PAGE_SIZE : 100
   const page = Number(filters.page) || 1
-  const { data, isLoading, isError, error, refetch, isFetching, isPlaceholderData } = useVehicleList(
-    isBranchSelected ? filters : { ...filters, page: 1 },
-    effectivePageSize,
-  )
+  const { data, isLoading, isError, error, refetch, isFetching, isPlaceholderData } = useVehicleList(filters, PAGE_SIZE)
 
+  const { start, end, pickup_branch, return_branch, age } = filters
   const trip = useMemo(() => ({ start, end, pickup_branch, return_branch, age }), [start, end, pickup_branch, return_branch, age])
   const query = tripQuery(filters)
   const filterCount = activeFilterCount(filters)
@@ -35,28 +28,6 @@ export default function Vehicles() {
   const driverAge = age ? Number(age) : undefined
 
   const clearTrip = () => setFilters({ start: '', end: '', pickup_branch: '', return_branch: '' })
-
-  // Şube seçilmemişse aynı marka-modelleri tekilleştir (en ucuz olanı temsilî göster)
-  const displayedVehicles = useMemo(() => {
-    const rawList = data?.results || []
-    if (isBranchSelected) return rawList
-
-    const map = new Map()
-    for (const v of rawList) {
-      const key = `${v.brand?.toLowerCase()}-${v.model?.toLowerCase()}`
-      const existing = map.get(key)
-      if (!existing) {
-        map.set(key, { ...v, _branchCount: 1 })
-      } else {
-        const isCheaper = Number(v.daily_price) < Number(existing.daily_price)
-        const chosen = isCheaper ? v : existing
-        map.set(key, { ...chosen, _branchCount: (existing._branchCount || 1) + 1 })
-      }
-    }
-    return Array.from(map.values())
-  }, [data?.results, isBranchSelected])
-
-  const totalCount = isBranchSelected ? (data?.count ?? 0) : displayedVehicles.length
 
   return (
     <>
@@ -78,7 +49,6 @@ export default function Vehicles() {
 
       <Container className="py-10">
         <div className="grid gap-8 lg:grid-cols-[17rem_1fr]">
-          {/* Masaüstü filtre paneli */}
           <aside className="hidden lg:block" aria-label="Filtreler">
             <div className="sticky top-24 rounded-md border border-border bg-white p-5 shadow-card">
               <VehicleFilters filters={filters} categories={categories} onChange={setFilters} onClear={clearFilters} />
@@ -88,13 +58,7 @@ export default function Vehicles() {
           <section aria-label="Araç listesi" aria-busy={isFetching}>
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm text-muted" aria-live="polite">
-                {isLoading ? (
-                  'Araçlar yükleniyor…'
-                ) : (
-                  <>
-                    <strong className="text-text">{totalCount}</strong> {isBranchSelected ? 'araç bulundu' : 'farklı model bulundu'}
-                  </>
-                )}
+                {isLoading ? 'Araçlar yükleniyor…' : <><strong className="text-text">{data?.count ?? 0}</strong> araç bulundu</>}
               </p>
               <Button variant="outline" size="sm" className="lg:hidden" onClick={() => setDrawer(true)} leftIcon={<SlidersHorizontal size={16} />}>
                 Filtrele{filterCount > 0 && <Badge tone="accent" className="ml-1">{filterCount}</Badge>}
@@ -105,7 +69,7 @@ export default function Vehicles() {
               <ErrorState onRetry={refetch} title="Araçlar yüklenemedi" message={firstErrorMessage(error)} />
             ) : isLoading ? (
               <div className="space-y-4">{Array.from({ length: 4 }, (_, i) => <VehicleCardSkeleton key={i} />)}</div>
-            ) : displayedVehicles.length === 0 ? (
+            ) : data.results.length === 0 ? (
               <EmptyState
                 icon={SearchX}
                 title="Aramanıza uygun araç bulunamadı"
@@ -120,34 +84,16 @@ export default function Vehicles() {
             ) : (
               <>
                 <div className={`space-y-4 transition-opacity ${isPlaceholderData ? 'opacity-60' : ''}`}>
-                  {displayedVehicles.map((v) => (
-                    <VehicleRow key={v.id} vehicle={v} query={query} driverAge={driverAge} />
-                  ))}
+                  {data.results.map((v) => <VehicleRow key={v.id} vehicle={v} query={query} driverAge={driverAge} />)}
                 </div>
-                {isBranchSelected && (
-                  <Pagination
-                    page={page}
-                    pageCount={pageCountOf(data.count, PAGE_SIZE)}
-                    onChange={(p) => {
-                      setFilters({ page: p }, { keepPage: true })
-                      window.scrollTo({ top: 0, behavior: 'smooth' })
-                    }}
-                    className="mt-10"
-                  />
-                )}
+                <Pagination page={page} pageCount={pageCountOf(data.count, PAGE_SIZE)} onChange={(p) => { setFilters({ page: p }, { keepPage: true }); window.scrollTo({ top: 0, behavior: 'smooth' }) }} className="mt-10" />
               </>
             )}
           </section>
         </div>
 
-        {/* Mobil filtre çekmecesi */}
-        <Modal
-          open={drawer}
-          onClose={() => setDrawer(false)}
-          title="Filtreler"
-          size="md"
-          footer={<Button fullWidth onClick={() => setDrawer(false)}>{data ? `${totalCount} aracı göster` : 'Sonuçları göster'}</Button>}
-        >
+        <Modal open={drawer} onClose={() => setDrawer(false)} title="Filtreler" size="md"
+          footer={<Button fullWidth onClick={() => setDrawer(false)}>{data ? `${data.count} aracı göster` : 'Sonuçları göster'}</Button>}>
           <VehicleFilters filters={filters} categories={categories} onChange={setFilters} onClear={clearFilters} />
         </Modal>
       </Container>

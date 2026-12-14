@@ -19,7 +19,6 @@ def validate_plate(value):
 
 
 def validate_image(f):
-    """Uzantı + boyut + gerçek içerik (Pillow ile) doğrulaması."""
     from PIL import Image
 
     ext = os.path.splitext(f.name)[1].lower()

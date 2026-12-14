@@ -11,9 +11,8 @@ function makeQueryClient() {
   return new QueryClient({
     defaultOptions: {
       queries: {
-        staleTime: 60_000, // 1 dk içinde aynı veri yeniden istenmez
+        staleTime: 60_000,
         refetchOnWindowFocus: false,
-        // 4xx hatalarını (yetki, doğrulama, bulunamadı) tekrar denemenin anlamı yok
         retry: (failureCount, error) => {
           const status = error?.response?.status
           return (!status || status >= 500) && failureCount < 2
@@ -29,7 +28,6 @@ export default function App() {
 
   return (
     <HelmetProvider>
-      {/* reducedMotion="user": işletim sistemi "hareketi azalt" diyorsa transform animasyonları kapanır */}
       <MotionConfig reducedMotion="user">
       <QueryClientProvider client={queryClient}>
         <AuthProvider>

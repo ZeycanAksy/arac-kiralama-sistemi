@@ -1,25 +1,21 @@
 from datetime import date
 
 from django.contrib.auth.password_validation import validate_password
-from django.db import transaction
 from rest_framework import serializers
-from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from django.contrib.auth.models import update_last_login
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenObtainSerializer
+from rest_framework_simplejwt.settings import api_settings as jwt_settings
 
 from apps.core.utils import years_between
 
-from .models import CompanyProfile, User
+from .models import User
 
 MIN_AGE = 18
 
 
 class ProfileValidationMixin:
-    """Doğum tarihi / ehliyet tarihi kuralları (yalnızca müşteri rolü için uygulanır)."""
-
-    def _is_customer(self):
-        return getattr(self.instance, "role", User.Role.CUSTOMER) == User.Role.CUSTOMER
-
     def validate_birth_date(self, value):
-        if not self._is_customer() or value is None:
+        if value is None:
             return value
         if years_between(value, date.today()) < MIN_AGE:
             raise serializers.ValidationError(f"Kayıt için en az {MIN_AGE} yaşında olmalısınız.")
@@ -28,19 +24,12 @@ class ProfileValidationMixin:
         return value
 
     def validate_license_date(self, value):
-        if not self._is_customer() or value is None:
-            return value
-        if value > date.today():
+        if value is not None and value > date.today():
             raise serializers.ValidationError("Ehliyet tarihi gelecekte olamaz.")
         return value
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
-        if not self._is_customer():
-            attrs.pop("birth_date", None)
-            attrs.pop("license_date", None)
-            return attrs
-
         birth = attrs.get("birth_date", getattr(self.instance, "birth_date", None))
         lic = attrs.get("license_date", getattr(self.instance, "license_date", None))
         if birth and lic and years_between(birth, lic) < MIN_AGE:
@@ -50,154 +39,70 @@ class ProfileValidationMixin:
         return attrs
 
 
-class CompanyProfileSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = CompanyProfile
-        fields = [
-            "id",
-            "company_name",
-            "tax_number",
-            "company_phone",
-            "city",
-            "address",
-            "description",
-            "approval_status",
-            "created_at",
-        ]
-        read_only_fields = ["id", "approval_status", "created_at"]
+class BranchBriefSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    city = serializers.CharField()
 
 
 class UserSerializer(serializers.ModelSerializer):
-    """Salt okunur kullanıcı çıktısı (parola asla dönmez, firma profili dahildir)."""
-
-    company_profile = CompanyProfileSerializer(read_only=True)
+    branch = BranchBriefSerializer(read_only=True, allow_null=True)
 
     class Meta:
         model = User
-        fields = [
-            "id",
-            "email",
-            "first_name",
-            "last_name",
-            "phone",
-            "birth_date",
-            "license_date",
-            "role",
-            "company_profile",
-            "is_active",
-            "date_joined",
-        ]
+        fields = ["id", "email", "first_name", "last_name", "phone", "birth_date", "license_date", "role",
+                  "branch", "is_active", "email_verified", "date_joined"]
         read_only_fields = fields
 
 
-class RegisterSerializer(serializers.Serializer):
-    """
-    Light Kayıt + E-posta Eşleştirme + Koşullu Firma Sahibi Kaydı:
-    - Temel alanlar: email, password, role (customer | company_owner)
-    - Mevcut e-posta varsa parola doğrulanır ve bilgiler mevcut kullanıcıyla birleştirilir.
-    - Rol 'company_owner' ise geniş firma bilgileri alınıp yönetici onayına (pending) düşer.
-    """
-
-    email = serializers.EmailField()
+class RegisterSerializer(ProfileValidationMixin, serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, style={"input_type": "password"})
-    role = serializers.ChoiceField(
-        choices=[User.Role.CUSTOMER, User.Role.COMPANY_OWNER],
-        default=User.Role.CUSTOMER,
-    )
-    first_name = serializers.CharField(required=False, allow_blank=True, default="")
-    last_name = serializers.CharField(required=False, allow_blank=True, default="")
-    phone = serializers.CharField(required=False, allow_blank=True, default="")
+    password2 = serializers.CharField(write_only=True, label="Parola tekrar")
+    birth_date = serializers.DateField()
+    license_date = serializers.DateField()
 
-    # Firma Sahibi seçildiğinde kullanılan geniş alanlar
-    company_name = serializers.CharField(required=False, allow_blank=True, default="")
-    tax_number = serializers.CharField(required=False, allow_blank=True, default="")
-    company_phone = serializers.CharField(required=False, allow_blank=True, default="")
-    city = serializers.CharField(required=False, allow_blank=True, default="")
-    address = serializers.CharField(required=False, allow_blank=True, default="")
-    description = serializers.CharField(required=False, allow_blank=True, default="")
+    class Meta:
+        model = User
+        fields = ["email", "password", "password2", "first_name", "last_name", "phone", "birth_date",
+                  "license_date"]
+        extra_kwargs = {"first_name": {"required": True}, "last_name": {"required": True}}
+
+    def validate_email(self, value):
+        value = value.lower().strip()
+        if User.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError("Bu e-posta adresi zaten kayıtlı.")
+        return value
 
     def validate(self, attrs):
-        email = attrs["email"].lower().strip()
-        attrs["email"] = email
-        role = attrs.get("role", User.Role.CUSTOMER)
-        password = attrs["password"]
-
-        if role == User.Role.COMPANY_OWNER and not attrs.get("company_name", "").strip():
-            raise serializers.ValidationError({"company_name": ["Firma sahibi kaydı için firma adı zorunludur."]})
-
-        existing_user = User.objects.filter(email__iexact=email).first()
-        if existing_user:
-            # Mevcut kullanıcı varsa parolayı doğrula; eşleşiyorsa birleştirmeye izin ver
-            if not existing_user.check_password(password):
-                raise serializers.ValidationError(
-                    {"email": ["Bu e-posta zaten kayıtlı. Mevcut hesabınızla birleştirmek için doğru parolanızı girin."]}
-                )
-            attrs["_existing_user"] = existing_user
-        else:
-            candidate = User(
-                email=email,
-                first_name=attrs.get("first_name", ""),
-                last_name=attrs.get("last_name", ""),
-            )
-            try:
-                validate_password(password, candidate)
-            except Exception as exc:
-                raise serializers.ValidationError({"password": list(exc.messages)})
-
+        if attrs["password"] != attrs.pop("password2"):
+            raise serializers.ValidationError({"password2": ["Parolalar eşleşmiyor."]})
+        attrs = super().validate(attrs)
+        candidate = User(email=attrs["email"], first_name=attrs.get("first_name", ""),
+                         last_name=attrs.get("last_name", ""))
+        try:
+            validate_password(attrs["password"], candidate)
+        except Exception as exc:
+            raise serializers.ValidationError({"password": list(exc.messages)})
         return attrs
 
-    @transaction.atomic
     def create(self, validated_data):
-        existing_user = validated_data.pop("_existing_user", None)
-        role = validated_data.pop("role", User.Role.CUSTOMER)
-        password = validated_data.pop("password")
+        return User.objects.create_user(**validated_data, email_verified=False)
 
-        company_fields = {
-            "company_name": validated_data.pop("company_name", "").strip(),
-            "tax_number": validated_data.pop("tax_number", "").strip(),
-            "company_phone": validated_data.pop("company_phone", "").strip(),
-            "city": validated_data.pop("city", "").strip(),
-            "address": validated_data.pop("address", "").strip(),
-            "description": validated_data.pop("description", "").strip(),
-        }
 
-        if existing_user:
-            user = existing_user
-            # Eksik kullanıcı bilgilerini tamamla ve rolü güncelle
-            if validated_data.get("first_name") and not user.first_name:
-                user.first_name = validated_data["first_name"]
-            if validated_data.get("last_name") and not user.last_name:
-                user.last_name = validated_data["last_name"]
-            if validated_data.get("phone") and not user.phone:
-                user.phone = validated_data["phone"]
-            if role == User.Role.COMPANY_OWNER and user.role != User.Role.ADMIN:
-                user.role = User.Role.COMPANY_OWNER
-            user.save()
-        else:
-            user = User.objects.create_user(
-                email=validated_data["email"],
-                password=password,
-                role=role,
-                first_name=validated_data.get("first_name", ""),
-                last_name=validated_data.get("last_name", ""),
-                phone=validated_data.get("phone", ""),
-            )
+class OwnerRegisterSerializer(RegisterSerializer):
+    birth_date = None
+    license_date = None
+    phone = serializers.RegexField(r"^0?5\d{2}\s?\d{3}\s?\d{2}\s?\d{2}$", max_length=20,
+                                   error_messages={"invalid": "Geçerli bir cep telefonu girin (örn. 0532 123 45 67)."})
 
-        if role == User.Role.COMPANY_OWNER:
-            CompanyProfile.objects.update_or_create(
-                user=user,
-                defaults={
-                    **company_fields,
-                    "approval_status": CompanyProfile.ApprovalStatus.PENDING,
-                },
-            )
+    class Meta(RegisterSerializer.Meta):
+        fields = ["email", "password", "password2", "first_name", "last_name", "phone"]
 
-        return user
+    def create(self, validated_data):
+        return User.objects.create_user(**validated_data, role=User.Role.OWNER, email_verified=False)
 
 
 class MeUpdateSerializer(ProfileValidationMixin, serializers.ModelSerializer):
-    """Profil güncelleme: e-posta ve rol bu uçtan değiştirilemez."""
-
     class Meta:
         model = User
         fields = ["first_name", "last_name", "phone", "birth_date", "license_date"]
@@ -225,19 +130,77 @@ class LogoutSerializer(serializers.Serializer):
 
 
 class LoginSerializer(TokenObtainPairSerializer):
-    """Hatalı e-posta ve hatalı parola için AYNI mesaj: hesap varlığı sızdırılmaz."""
-
     default_error_messages = {"no_active_account": "E-posta veya parola hatalı."}
 
     def validate(self, attrs):
-        data = super().validate(attrs)
+        from . import services
+
+        data = TokenObtainSerializer.validate(self, attrs)
+        if not self.user.email_verified:
+            raise services.EmailNotVerified()
+        if services.login_code_required(self.user):
+            challenge, sent = services.start_login(self.user)
+            return {"code_required": True, "challenge": challenge, "email": self.user.email, "email_sent": sent}
+        refresh = self.get_token(self.user)
+        data["refresh"], data["access"] = str(refresh), str(refresh.access_token)
+        if jwt_settings.UPDATE_LAST_LOGIN:
+            update_last_login(None, self.user)
         data["user"] = UserSerializer(self.user).data
         return data
 
 
-class AdminUserUpdateSerializer(serializers.ModelSerializer):
-    """Admin yalnızca rol ve aktiflik değiştirebilir."""
+class VerifyEmailSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    code = serializers.RegexField(r"^\s*\d{6}\s*$", error_messages={"invalid": "Kod 6 haneli olmalıdır."})
 
+
+class ResendVerificationSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+
+class LoginCodeSerializer(serializers.Serializer):
+    challenge = serializers.CharField(max_length=500)
+    code = serializers.RegexField(r"^\s*\d{6}\s*$", error_messages={"invalid": "Kod 6 haneli olmalıdır."})
+
+
+class LoginChallengeSerializer(serializers.Serializer):
+    challenge = serializers.CharField(max_length=500)
+
+
+class LoginCodeRequiredSerializer(serializers.Serializer):
+    code_required = serializers.BooleanField()
+    challenge = serializers.CharField(help_text="`/auth/login/verify` için 15 dakika geçerli imzalı bilet")
+    email = serializers.EmailField()
+    email_sent = serializers.BooleanField()
+
+
+class AdminUserUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ["role", "is_active"]
+        fields = ["role", "branch", "is_active"]
+
+    def validate(self, attrs):
+        role = attrs.get("role", getattr(self.instance, "role", None))
+        branch = attrs.get("branch", getattr(self.instance, "branch", None))
+        if role == User.Role.MANAGER and branch is None:
+            raise serializers.ValidationError({"branch": ["Şube yöneticisi için şube seçilmelidir."]})
+        if role != User.Role.MANAGER:
+            attrs["branch"] = None
+        return attrs
+
+
+class RegisteredUserSerializer(UserSerializer):
+    email_sent = serializers.BooleanField(read_only=True)
+
+    class Meta(UserSerializer.Meta):
+        fields = [*UserSerializer.Meta.fields, "email_sent"]
+
+
+class AuthTokensSerializer(serializers.Serializer):
+    access = serializers.CharField()
+    refresh = serializers.CharField()
+    user = UserSerializer()
+
+
+class DetailMessageSerializer(serializers.Serializer):
+    detail = serializers.CharField()

@@ -46,7 +46,6 @@ class AvailabilityTests(APITestCase):
     def plates(self, res):
         return sorted(v["plate"] for v in res.data["results"])
 
-    # --- çakışma mantığı ---
     def test_no_reservations_all_available(self):
         r = self.search(5, 8)
         self.assertEqual(r.status_code, 200)
@@ -57,13 +56,13 @@ class AvailabilityTests(APITestCase):
         for status in ("approved", "delivered"):
             Reservation.objects.all().delete()
             self.reserve(self.car, 6, 10, status)
-            for s, e in [(5, 8), (8, 12), (7, 9), (4, 12)]:  # kısmi, içeride, kapsayan
+            for s, e in [(5, 8), (8, 12), (7, 9), (4, 12)]:
                 self.assertEqual(self.plates(self.search(s, e)), ["34 BBB 222"], (status, s, e))
 
     def test_boundary_days_are_not_conflicts(self):
         self.reserve(self.car, 6, 10)
-        self.assertIn("34 AAA 111", self.plates(self.search(2, 6)))    # bitiş == mevcut başlangıç
-        self.assertIn("34 AAA 111", self.plates(self.search(10, 12)))  # başlangıç == mevcut bitiş
+        self.assertIn("34 AAA 111", self.plates(self.search(2, 6)))
+        self.assertIn("34 AAA 111", self.plates(self.search(10, 12)))
 
     def test_non_blocking_statuses_ignored(self):
         for status in ("pending", "completed", "cancelled"):
@@ -76,7 +75,6 @@ class AvailabilityTests(APITestCase):
         self.car.save()
         self.assertEqual(self.plates(self.search(5, 8)), ["34 BBB 222"])
 
-    # --- filtreler ---
     def test_filters(self):
         self.assertEqual(self.plates(self.search(5, 8, pickup_branch=self.b2.id)), ["34 BBB 222"])
         self.assertEqual(self.plates(self.search(5, 8, category=self.eko.id)), ["34 AAA 111"])
@@ -98,7 +96,6 @@ class AvailabilityTests(APITestCase):
         self.assertEqual(r.data["code"], "validation_error")
         self.assertIn("category", r.data["errors"])
 
-    # --- boş sonuç ---
     def test_empty_result_has_message(self):
         r = self.search(5, 8, min_price=99999)
         self.assertEqual(r.status_code, 200)
@@ -106,7 +103,6 @@ class AvailabilityTests(APITestCase):
         self.assertEqual(r.data["count"], 0)
         self.assertIn("uygun müsait araç bulunamadı", r.data["message"])
 
-    # --- tarih doğrulama ---
     def test_date_validation(self):
         cases = {
             "missing": ({}, ["start", "end"]),
@@ -132,10 +128,9 @@ class AvailabilityTests(APITestCase):
         for i in range(5):
             self.mk(f"06 CC {100 + i}")
         self.reserve(self.car, 6, 10)
-        with self.assertNumQueries(2):  # sayım + liste (çakışma kontrolü alt sorgu olarak aynı sorguda)
+        with self.assertNumQueries(2):
             self.search(5, 8)
 
     def test_available_route_not_shadowed_by_detail(self):
-        # /vehicles/available bir araç id'si gibi yorumlanmamalı
         self.assertEqual(self.client.get(f"/api/v1/vehicles/{self.car.id}").status_code, 200)
         self.assertEqual(self.client.get(URL).status_code, 400)

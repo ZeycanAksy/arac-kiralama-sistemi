@@ -1,9 +1,3 @@
-"""Rezervasyon iş kuralları. View'lar yalnızca bu fonksiyonları çağırır.
-
-Tüm tutarlar sunucuda Decimal ile hesaplanır; istemciden gelen hiçbir tutar kullanılmaz.
-Çakışma ve durum geçişleri transaction.atomic + select_for_update ile yarış durumuna karşı korunur
-(PostgreSQL'de satır kilidi; SQLite'ta kilit yoktur, yalnızca geliştirme içindir).
-"""
 import uuid
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -20,7 +14,7 @@ from apps.vehicles.models import Vehicle
 from apps.vehicles.selectors import overlapping_reservations
 
 from . import pricing
-from .models import Coupon, Payment, Reservation, ReservationExtra
+from .models import Coupon, Payment, Reservation, ReservationExtra, ReservationPhoto
 
 MAX_RENTAL_DAYS = 365
 STATUS = Reservation.Status
@@ -32,9 +26,7 @@ def _fail(field_name, message):
     raise ValidationError({field_name: [message]})
 
 
-# --------------------------------------------------------------------------- kupon
 def get_valid_coupon(code, for_update=False):
-    """Kupon: var mı, aktif mi, tarihi geçerli mi, kullanım limiti dolmadı mı."""
     qs = Coupon.objects.select_for_update() if for_update else Coupon.objects
     coupon = qs.filter(code=str(code).strip().upper()).first()
     if coupon is None:
@@ -58,7 +50,6 @@ def _release_coupon(coupon):
         Coupon.objects.filter(pk=coupon.pk, used_count__gt=0).update(used_count=F("used_count") - 1)
 
 
-# --------------------------------------------------------------------------- fiyat teklifi
 @dataclass
 class Quote:
     days: int
@@ -68,12 +59,11 @@ class Quote:
     discount_amount: Decimal
     total_price: Decimal
     breakdown: list
-    extra_lines: list = field(default_factory=list)  # {"extra_service": obj, "quantity", "unit_price", "line_total"}
+    extra_lines: list = field(default_factory=list)
     coupon: Coupon = None
 
 
 def assert_driver_eligible(user, vehicle, start):
-    """Yaş ve ehliyet süresi, kiralama BAŞLANGIÇ tarihine göre kategori kurallarını sağlamalı."""
     if not user.birth_date or not user.license_date:
         raise ValidationError({"non_field_errors": ["Rezervasyon için profilinizde doğum ve ehliyet tarihi olmalıdır."]})
     category = vehicle.category
@@ -97,7 +87,6 @@ def assert_vehicle_free(vehicle, start, end, exclude_id=None):
 
 def build_quote(*, user, vehicle, pickup_branch, return_branch, start_date, end_date, extras, coupon,
                 exclude_reservation_id=None, check_pickup=True):
-    """Tüm doğrulamaları yapar ve fiyatı hesaplar. `coupon` zaten çözülmüş Coupon nesnesi ya da None."""
     today = timezone.localdate()
     if start_date < today:
         _fail("start_date", "Başlangıç tarihi geçmişte olamaz.")
@@ -143,7 +132,6 @@ def preview_quote(user, data):
                        extras=data.get("extras", []), coupon=coupon)
 
 
-# --------------------------------------------------------------------------- oluştur / güncelle
 def _save_extras(reservation, lines):
     ReservationExtra.objects.filter(reservation=reservation).delete()
     ReservationExtra.objects.bulk_create([
@@ -153,7 +141,6 @@ def _save_extras(reservation, lines):
 
 @transaction.atomic
 def create_reservation(user, data):
-    # Aynı aracın satırını kilitle: eşzamanlı iki istek çakışma kontrolünü sırayla yapar.
     vehicle = Vehicle.objects.select_for_update().get(pk=data["vehicle"].pk)
     _, pickup, ret = _resolve_inputs({**data, "vehicle": vehicle})
     coupon = get_valid_coupon(data["coupon_code"], for_update=True) if data.get("coupon_code") else None
@@ -173,7 +160,6 @@ def create_reservation(user, data):
 
 @transaction.atomic
 def update_reservation(reservation_id, data):
-    """Yalnızca Beklemede olan rezervasyon değiştirilebilir. Fiyat yeniden hesaplanır."""
     r = Reservation.objects.select_for_update(of=("self",)).select_related("user", "coupon").get(pk=reservation_id)
     if r.status != STATUS.PENDING:
         raise ConflictError("Yalnızca 'Beklemede' durumundaki rezervasyon değiştirilebilir.",
@@ -185,7 +171,7 @@ def update_reservation(reservation_id, data):
         code = data["coupon_code"]
         coupon = get_valid_coupon(code, for_update=True) if code else None
         if coupon and old_coupon and coupon.pk == old_coupon.pk:
-            coupon = old_coupon  # değişmedi
+            coupon = old_coupon
     else:
         coupon = old_coupon
 
@@ -194,7 +180,6 @@ def update_reservation(reservation_id, data):
     else:
         extras = [{"extra_service": e.extra_service, "quantity": e.quantity}
                   for e in r.reservation_extras.select_related("extra_service")]
-        # Önceki rezervasyon anındaki birim fiyat değil, güncel fiyat esas alınır (yeniden hesaplama).
 
     return_branch = data.get("return_branch", r.return_branch)
     quote = build_quote(user=r.user, vehicle=vehicle, pickup_branch=r.pickup_branch, return_branch=return_branch,
@@ -217,7 +202,6 @@ def update_reservation(reservation_id, data):
     return r
 
 
-# --------------------------------------------------------------------------- durum geçişleri
 def _transition_error(r, action_label):
     return ConflictError(
         f"'{STATUS_LABELS[r.status]}' durumundaki rezervasyon için '{action_label}' işlemi yapılamaz.",
@@ -225,8 +209,6 @@ def _transition_error(r, action_label):
 
 
 def _lock(reservation_id):
-    # of=("self",): yalnızca rezervasyon satırı kilitlenir. PostgreSQL, boş olabilen (nullable) coupon
-    # ilişkisinin LEFT JOIN'ini kilitlemeyi reddeder; SQLite kilidi hiç uygulamadığı için bunu göstermez.
     return Reservation.objects.select_for_update(of=("self",)).select_related("vehicle", "coupon").get(pk=reservation_id)
 
 
@@ -238,7 +220,6 @@ def approve(reservation_id):
     vehicle = Vehicle.objects.select_for_update().get(pk=r.vehicle_id)
     if vehicle.status == Vehicle.Status.MAINTENANCE:
         raise ConflictError("Araç bakımda olduğu için rezervasyon onaylanamaz.", code="vehicle_unavailable")
-    # Beklemedeki talepler aracı bloke etmez; çift rezervasyon burada, kilit altında engellenir.
     assert_vehicle_free(vehicle, r.start_date, r.end_date, exclude_id=r.pk)
     r.status = STATUS.APPROVED
     r.save(update_fields=["status", "updated_at"])
@@ -268,8 +249,23 @@ def cancel(reservation_id):
     return r
 
 
+MAX_PHOTOS = 8
+
+
+def _require_photos(photos, stage_label):
+    if not photos:
+        raise ValidationError({"photos": [f"{stage_label} için aracın en az bir fotoğrafını ekleyin."]})
+    if len(photos) > MAX_PHOTOS:
+        raise ValidationError({"photos": [f"En fazla {MAX_PHOTOS} fotoğraf yüklenebilir."]})
+
+
+def _save_photos(reservation, photos, stage, by):
+    ReservationPhoto.objects.bulk_create(
+        [ReservationPhoto(reservation=reservation, stage=stage, image=f, uploaded_by=by) for f in photos])
+
+
 @transaction.atomic
-def deliver(reservation_id):
+def deliver(reservation_id, photos=(), by=None):
     r = _lock(reservation_id)
     if r.status != STATUS.APPROVED:
         raise _transition_error(r, "teslim et")
@@ -278,35 +274,37 @@ def deliver(reservation_id):
     vehicle = Vehicle.objects.select_for_update().get(pk=r.vehicle_id)
     if vehicle.status != Vehicle.Status.AVAILABLE:
         raise ConflictError("Araç şu anda müsait değil (kirada veya bakımda).", code="vehicle_unavailable")
+    _require_photos(photos, "Teslim")
     vehicle.status = Vehicle.Status.RENTED
     vehicle.save(update_fields=["status"])
     r.status = STATUS.DELIVERED
     r.save(update_fields=["status", "updated_at"])
+    _save_photos(r, photos, ReservationPhoto.Stage.DELIVERY, by)
     return r
 
 
 @transaction.atomic
-def complete_return(reservation_id, return_km, damage_note=""):
+def complete_return(reservation_id, return_km, damage_note="", photos=(), by=None):
     r = _lock(reservation_id)
     if r.status != STATUS.DELIVERED:
         raise _transition_error(r, "iade al")
     vehicle = Vehicle.objects.select_for_update().get(pk=r.vehicle_id)
     if return_km < vehicle.mileage:
-        # Kilometre sayacı geri gitmez: yanlış girişi (ör. eksik hane) yakalar
         tr_km = f"{vehicle.mileage:,}".replace(",", ".")
         raise ValidationError({"return_km": [f"Dönüş kilometresi aracın kayıtlı kilometresinden ({tr_km} km) küçük olamaz."]})
-    vehicle.status = Vehicle.Status.AVAILABLE  # iade sonrası araç Müsait olur
-    vehicle.branch_id = r.return_branch_id      # ve iade şubesine geçer
-    vehicle.mileage = return_km                 # ve güncel kilometresi kaydedilir
+    _require_photos(photos, "İade")
+    vehicle.status = Vehicle.Status.AVAILABLE
+    vehicle.branch_id = r.return_branch_id
+    vehicle.mileage = return_km
     vehicle.save(update_fields=["status", "branch", "mileage"])
     r.status = STATUS.COMPLETED
     r.return_km, r.damage_note = return_km, damage_note
     r.save(update_fields=["status", "return_km", "damage_note", "updated_at"])
+    _save_photos(r, photos, ReservationPhoto.Stage.RETURN, by)
     return r
 
 
-# --------------------------------------------------------------------------- ödeme (simülasyon)
-DECLINE_SUFFIX = "0002"  # simülasyon: bu numarayla biten kart reddedilir
+DECLINE_SUFFIX = "0002"
 
 
 @transaction.atomic
@@ -322,9 +320,8 @@ def pay(user, reservation_id, data):
     method = data["method"]
     last4 = data.get("card_number", "")[-4:] if method == Payment.Method.CARD else ""
     declined = method == Payment.Method.CARD and last4 == DECLINE_SUFFIX
-    # Tutar HER ZAMAN sunucudaki toplam ücrettir; istemciden gelmez. Kart bilgisi saklanmaz (yalnızca son 4 hane).
     payment = Payment.objects.create(
         reservation=r, amount=r.total_price, method=method, card_last4=last4,
         status=Payment.Status.FAILED if declined else Payment.Status.SUCCESS,
-        transaction_ref=f"SIM-{uuid.uuid4().hex[:20].upper()}")
+        transaction_ref=f"RG-{uuid.uuid4().hex[:20].upper()}")
     return payment

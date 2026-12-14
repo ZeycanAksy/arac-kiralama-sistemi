@@ -3,10 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, AUTH_LOGOUT_EVENT, refreshClient } from './client'
 import { tokenStore } from './tokenStore'
 
-/**
- * Sahte sunucu: gerçek ağ yok. `api` ve `refreshClient` adaptörleri değiştirilir.
- * Korunan uç yalnızca geçerli access token ("access-<n>") ile 200 döner.
- */
 function fakeServer({ refreshFails = false, refreshNetworkError = false, alwaysUnauthorized = false } = {}) {
   const state = { validAccess: 'access-1', refreshCalls: 0, protectedCalls: 0, refreshToken: 'refresh-1', seq: 1 }
 
@@ -26,14 +22,14 @@ function fakeServer({ refreshFails = false, refreshNetworkError = false, alwaysU
 
   refreshClient.defaults.adapter = async (config) => {
     state.refreshCalls += 1
-    await new Promise((r) => setTimeout(r, 10)) // eşzamanlı çağrıların birbirine binmesi için
+    await new Promise((r) => setTimeout(r, 10))
     if (refreshNetworkError) return Promise.reject(new AxiosError('Network Error', 'ERR_NETWORK', config))
     if (refreshFails || JSON.parse(config.data).refresh !== state.refreshToken) {
       return respond(config, 401, { detail: 'Token geçersiz', code: 'token_not_valid', errors: {} })
     }
     state.seq += 1
     state.validAccess = `access-${state.seq}`
-    state.refreshToken = `refresh-${state.seq}` // rotasyon: eski refresh artık geçersiz
+    state.refreshToken = `refresh-${state.seq}`
     return respond(config, 200, { access: state.validAccess, refresh: state.refreshToken })
   }
   return state
@@ -67,7 +63,7 @@ describe('axios istemcisi: token yenileme', () => {
     tokenStore.setTokens({ access: 'eskimis', refresh: 'refresh-1' })
     const results = await Promise.all([api.get('/a'), api.get('/b'), api.get('/c')])
     expect(results.every((r) => r.data.ok)).toBe(true)
-    expect(server.refreshCalls).toBe(1) // 3 refresh olsaydı rotasyon yüzünden ikincisi 401 alırdı
+    expect(server.refreshCalls).toBe(1)
   })
 
   it('refresh reddedilirse oturumu kapatır, olay yayınlar ve orijinal 401 hatasını fırlatır', async () => {
@@ -109,7 +105,6 @@ describe('axios istemcisi: token yenileme', () => {
   it('istek en fazla bir kez yeniden denenir (sonsuz döngü yok)', async () => {
     const server = fakeServer({ alwaysUnauthorized: true })
     tokenStore.setTokens({ access: 'eskimis', refresh: 'refresh-1' })
-    // refresh başarılı olsa bile sunucu hep 401 döner -> yeniden deneme de 401 alır ve bu SON hata olur
     await expect(api.get('/korunan')).rejects.toMatchObject({ response: { status: 401 } })
     expect(server.refreshCalls).toBe(1)
   })

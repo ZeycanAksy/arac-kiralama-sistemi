@@ -16,7 +16,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start-db.ps1     # yerel Post
 cd frontend
 copy .env.example .env        # VITE_API_URL=http://localhost:8000/api/v1
 npm install
-npm run dev                   # http://localhost:5173
+npm run dev                   # http://localhost:5180
 ```
 
 | Komut | Ne yapar |
@@ -27,7 +27,7 @@ npm run dev                   # http://localhost:5173
 | `npm test` | Birim ve bileşen testleri (Vitest) |
 | `npm run test:live` | Gerçek backend'e karşı sözleşme testi (`LIVE_API=1` ile; backend çalışıyor olmalı) |
 
-Geliştirme modunda `http://localhost:5173/_ui` adresinde tasarım sisteminin canlı vitrini vardır.
+Geliştirme modunda `http://localhost:5180/_ui` adresinde tasarım sisteminin canlı vitrini vardır.
 
 ## Mimari notlar
 

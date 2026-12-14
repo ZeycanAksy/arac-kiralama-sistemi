@@ -5,7 +5,6 @@ import {
 import { quote } from '../api/reservations'
 import { hasTripDates, toApiParams } from '../utils/vehicleFilters'
 
-// Sorgu anahtarları tek yerde: önbellek geçersiz kılma (invalidate) için kullanılır
 export const qk = {
   vehicles: (params) => ['vehicles', params],
   vehicle: (id) => ['vehicle', String(id)],
@@ -17,20 +16,19 @@ export const qk = {
   availability: (params) => ['availability', params],
 }
 
-const STATIC_STALE = 10 * 60_000 // kategori/şube/ek hizmet nadiren değişir
+const STATIC_STALE = 10 * 60_000
 
 export const useCategories = () => useQuery({ queryKey: qk.categories, queryFn: listCategories, staleTime: STATIC_STALE })
 export const useBranches = () => useQuery({ queryKey: qk.branches, queryFn: () => listBranches(), staleTime: STATIC_STALE })
 export const useExtraServices = () => useQuery({ queryKey: qk.extras, queryFn: listExtraServices, staleTime: STATIC_STALE })
 
-/** Filtrelere göre araç listesi. Tarih verilmişse yalnızca o aralıkta MÜSAİT araçlar gelir. */
 export function useVehicleList(filters, pageSize) {
   const params = toApiParams(filters, pageSize)
   const fetcher = hasTripDates(filters) ? listAvailableVehicles : listVehicles
   return useQuery({
     queryKey: qk.vehicles({ ...params, mode: hasTripDates(filters) ? 'available' : 'all' }),
     queryFn: () => fetcher(params),
-    placeholderData: keepPreviousData, // sayfa/filtre değişirken eski liste görünür kalır, ekran titremez
+    placeholderData: keepPreviousData,
   })
 }
 
@@ -40,11 +38,6 @@ export const useVehicle = (id) =>
 export const useVehicleReviews = (id, params = {}) =>
   useQuery({ queryKey: qk.reviews(id, params), queryFn: () => listVehicleReviews(id, params), enabled: Boolean(id), placeholderData: keepPreviousData })
 
-/**
- * Tek bir aracın seçilen tarihlerde müsait olup olmadığı.
- * Backend'de aracın kendisine özel bir müsaitlik ucu yok; plaka benzersiz olduğundan
- * /vehicles/available?search=<plaka> sonucunda araç yer alıyor mu diye bakılır.
- */
 export function useVehicleAvailability(vehicle, start, end) {
   const params = vehicle && start && end
     ? { start, end, pickup_branch: vehicle.branch.id, search: vehicle.plate, page_size: 5 }
@@ -60,7 +53,6 @@ export function useVehicleAvailability(vehicle, start, end) {
   })
 }
 
-/** Sunucudan fiyat önizlemesi (istemci hesaplamaz). Yalnızca giriş yapmış müşteri için. */
 export function useQuote(payload, enabled) {
   return useQuery({
     queryKey: qk.quote(payload),

@@ -3,7 +3,6 @@ import { BRAND } from '../../config/brand'
 import { cn } from '../../utils/cn'
 import { ROUTES } from '../../utils/constants'
 
-/** Yazı logosu: iki ileri oku + marka adı. Ad src/config/brand.js'den gelir. */
 export default function Logo({ className, size = 'md' }) {
   const text = size === 'lg' ? 'text-[28px]' : 'text-2xl'
   const split = Math.max(1, Math.ceil(BRAND.name.length / 2))

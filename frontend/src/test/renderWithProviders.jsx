@@ -6,7 +6,7 @@ import { AuthContext } from '../context/authContext'
 
 export const guestAuth = {
   user: null, role: null, status: 'guest', isLoading: false, isAuthenticated: false,
-  login: async () => {}, register: async () => {}, logout: async () => {}, reloadUser: async () => {}, setUser: () => {},
+  login: async () => {}, register: async () => {}, verifyEmail: async () => {}, verifyLogin: async () => {}, logout: async () => {}, reloadUser: async () => {}, setUser: () => {},
 }
 
 export const customerAuth = {
@@ -17,7 +17,6 @@ export const customerAuth = {
   user: { id: 3, email: 'cem@x.com', first_name: 'Cem', last_name: 'Müşteri', role: 'customer' },
 }
 
-/** Sağlayıcılarla (sorgu önbelleği, yönlendirme, SEO, oturum) bileşen çizer. Her testte yeni önbellek. */
 export function renderWithProviders(ui, { route = '/', auth = guestAuth } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   return render(

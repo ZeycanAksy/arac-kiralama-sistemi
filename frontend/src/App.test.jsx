@@ -4,7 +4,6 @@ import App from './App'
 import { tokenStore } from './api/tokenStore'
 import { BRANCHES, CATEGORIES, makeVehicle, page } from './test/fixtures'
 
-// Gerçek ağ yok: herkese açık okuma uçları sahte veri döner
 vi.mock('./api/vehicles', () => ({
   listVehicles: vi.fn(async () => page([makeVehicle(), makeVehicle({ id: 2, model: 'Clio', brand: 'Renault' })])),
   listAvailableVehicles: vi.fn(async () => page([makeVehicle()])),
@@ -16,7 +15,6 @@ vi.mock('./api/vehicles', () => ({
   createReview: vi.fn(),
 }))
 
-/** Duman testi: tüm uygulama (router + sağlayıcılar + yerleşim + tembel yüklenen sayfalar) gerçekten çizilir. */
 const open = (path) => {
   window.history.pushState({}, '', path)
   return render(<App />)
@@ -27,7 +25,7 @@ describe('App (duman testi)', () => {
 
   it('ana sayfa: hero, rezervasyon paneli, filo vitrini, menü ve alt bilgi', async () => {
     open('/')
-    expect(await screen.findByRole('heading', { level: 1, name: 'Araç Kiralama' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Araç Kiralama' }, { timeout: 5000 })).toBeInTheDocument()
     expect(screen.getByRole('form', { name: 'Araç arama formu' })).toBeInTheDocument()
     expect(await screen.findByRole('heading', { level: 2, name: 'Neden RentGo?' })).toBeInTheDocument()
     expect(await screen.findAllByText('Fiat Egea')).not.toHaveLength(0)

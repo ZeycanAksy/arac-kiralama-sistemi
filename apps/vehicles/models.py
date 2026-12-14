@@ -1,4 +1,3 @@
-from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
@@ -58,26 +57,6 @@ class Vehicle(models.Model):
         RENTED = "rented", "Kirada"
         MAINTENANCE = "maintenance", "Bakımda"
 
-    class ApprovalStatus(models.TextChoices):
-        PENDING = "pending", "Onay Bekliyor"
-        APPROVED = "approved", "Onaylandı"
-        REJECTED = "rejected", "Reddedildi"
-
-    owner = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="owned_vehicles",
-        verbose_name="firma sahibi",
-    )
-    approval_status = models.CharField(
-        "onay durumu",
-        max_length=12,
-        choices=ApprovalStatus.choices,
-        default=ApprovalStatus.APPROVED,
-        db_index=True,
-    )
     brand = models.CharField("marka", max_length=50, db_index=True)
     model = models.CharField("model", max_length=50)
     year = models.PositiveSmallIntegerField("yıl", validators=[validate_year])
@@ -86,12 +65,8 @@ class Vehicle(models.Model):
     fuel = models.CharField(max_length=10, choices=Fuel.choices)
     seats = models.PositiveSmallIntegerField("koltuk sayısı", validators=[MinValueValidator(1)])
     body_type = models.CharField(max_length=10, choices=BodyType.choices)
-    mileage = models.PositiveIntegerField(
-        "kilometre",
-        default=0,
-        validators=[MaxValueValidator(1_000_000)],
-        help_text="Aracın güncel kilometresi; iade alınınca otomatik güncellenir",
-    )
+    mileage = models.PositiveIntegerField("kilometre", default=0, validators=[MaxValueValidator(1_000_000)],
+                                          help_text="Aracın güncel kilometresi; iade alınınca otomatik güncellenir")
     daily_price = models.DecimalField("günlük fiyat", max_digits=10, decimal_places=2)
     weekly_price = models.DecimalField("haftalık fiyat", max_digits=10, decimal_places=2)
     monthly_price = models.DecimalField("aylık fiyat", max_digits=10, decimal_places=2)
@@ -108,11 +83,7 @@ class Vehicle(models.Model):
             models.CheckConstraint(condition=models.Q(weekly_price__gt=0), name="vehicle_weekly_price_gt_0"),
             models.CheckConstraint(condition=models.Q(monthly_price__gt=0), name="vehicle_monthly_price_gt_0"),
         ]
-        indexes = [
-            models.Index(fields=["status", "category"]),
-            models.Index(fields=["approval_status", "status"]),
-            models.Index(fields=["daily_price"]),
-        ]
+        indexes = [models.Index(fields=["status", "category"]), models.Index(fields=["daily_price"])]
 
     def save(self, *args, **kwargs):
         self.plate = self.plate.upper().strip()

@@ -1,4 +1,3 @@
-"""Tek tip hata formatı: {"detail": "...", "code": "...", "errors": {alan: [mesajlar]}}"""
 import logging
 
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
@@ -14,8 +13,6 @@ logger = logging.getLogger(__name__)
 
 
 class ConflictError(exceptions.APIException):
-    """İş kuralı çakışması (409): ör. araç aynı tarihte dolu, geçersiz durum geçişi."""
-
     status_code = status.HTTP_409_CONFLICT
     default_detail = "İşlem mevcut durumla çakışıyor."
     default_code = "conflict"
@@ -26,7 +23,6 @@ def _body(detail, code, errors=None):
 
 
 def _flatten(data):
-    """DRF hata yapısını {alan: [mesaj, ...]} biçimine çevirir."""
     if isinstance(data, dict):
         return {k: (v if isinstance(v, list) else [v]) for k, v in data.items()}
     if isinstance(data, list):
@@ -38,9 +34,8 @@ TOKEN_MESSAGE = "Oturumunuz geçersiz veya süresi dolmuş. Lütfen yeniden giri
 
 
 def _message_and_code(exc):
-    """APIException'dan (düz metin, liste ya da simplejwt'nin sözlük biçimi) tek bir mesaj ve kod çıkarır."""
     detail, code = exc.detail, exc.get_codes()
-    if isinstance(detail, dict):  # simplejwt: {"detail": ..., "code": ..., "messages": [...]}
+    if isinstance(detail, dict):
         inner = detail.get("detail", "")
         code = getattr(inner, "code", None) or (code.get("detail") if isinstance(code, dict) else "error")
         detail = str(inner)
@@ -48,7 +43,7 @@ def _message_and_code(exc):
         detail = " ".join(str(d) for d in detail)
         code = code[0] if isinstance(code, list) and code else "error"
     if code in ("token_not_valid", "token_not_valid_for_any_token_type"):
-        detail = TOKEN_MESSAGE  # İngilizce kütüphane mesajı yerine anlaşılır Türkçe mesaj
+        detail = TOKEN_MESSAGE
     return str(detail), (code if isinstance(code, str) else "error")
 
 

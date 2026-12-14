@@ -19,17 +19,16 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
-    # 3rd party
     "rest_framework",
     "rest_framework_simplejwt.token_blacklist",
     "django_filters",
     "corsheaders",
     "drf_spectacular",
-    # local
     "apps.accounts",
     "apps.vehicles",
     "apps.reservations",
     "apps.reviews",
+    "apps.owners",
     "apps.core",
 ]
 
@@ -64,7 +63,6 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
-# DATABASE_URL: postgres://user:pass@host:5432/db  (geliştirmede sqlite:///db.sqlite3 de olur)
 DATABASES = {"default": env.db("DATABASE_URL")}
 DATABASES["default"]["CONN_MAX_AGE"] = 60
 
@@ -90,7 +88,6 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework_simplejwt.authentication.JWTAuthentication"],
-    # Güvenli varsayılan: herkese açık uçlar view'da AllowAny ile açıkça belirtilir.
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PARSER_CLASSES": [
@@ -107,8 +104,6 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "EXCEPTION_HANDLER": "apps.core.exceptions.api_exception_handler",
-    # Throttle IP'si yalnızca REMOTE_ADDR'dan alınır. Aksi halde istemci sahte X-Forwarded-For
-    # göndererek giriş sınırını atlatabilir. Ters proxy arkasındaysanız NUM_PROXIES'i ayarlayın.
     "NUM_PROXIES": env.int("NUM_PROXIES", default=0),
     "DEFAULT_THROTTLE_CLASSES": [
         "rest_framework.throttling.AnonRateThrottle",
@@ -118,9 +113,12 @@ REST_FRAMEWORK = {
         "anon": "2000/hour",
         "user": "5000/hour",
         "login": "5/minute",
-        "refresh": "60/minute",  # token yenileme: kaba kuvvet riski yok (geçerli refresh token gerekir); girişten ayrı sayılır
+        "refresh": "60/minute",
         "register": "10/hour",
         "contact": "5/hour",
+        "messages": "30/hour",
+        "email_verify": "10/minute",
+        "email_resend": "10/hour",
     },
 }
 
@@ -132,7 +130,7 @@ SIMPLE_JWT = {
     "AUTH_HEADER_TYPES": ("Bearer",),
 }
 
-ENABLE_DOCS = env.bool("ENABLE_DOCS", default=True)  # prod'da kapatmak için ENABLE_DOCS=False
+ENABLE_DOCS = env.bool("ENABLE_DOCS", default=True)
 
 API_DESCRIPTION = """
 Online Araç Kiralama ve Rezervasyon Sistemi - backend API (`/api/v1`).
@@ -171,27 +169,30 @@ SPECTACULAR_SETTINGS = {
         {"name": "Reservations", "description": "Fiyat önizleme, rezervasyon, durum geçişleri, ödeme"},
         {"name": "Coupons"}, {"name": "Reviews"}, {"name": "Contact"},
         {"name": "Admin", "description": "Yönetim paneli uçları"},
+        {"name": "Branch manager", "description": "Şube yöneticisi: şubenin rezervasyonları, mesajları, araç başvuruları"},
+        {"name": "Vehicle owner", "description": "Araç sahibi: aracını kiraya verme başvurusu, kiralamalar ve kazanç"},
     ],
+    "ENUM_NAME_OVERRIDES": {
+        "ApplicationStatusEnum": "apps.owners.models.VehicleApplication.Status",
+        "ReservationStatusEnum": "apps.reservations.models.Reservation.Status",
+        "VehicleStatusEnum": "apps.vehicles.models.Vehicle.Status",
+    },
 }
 
-# CORS: yalnızca açıkça izin verilen origin'ler. JWT Authorization başlığıyla taşındığı için çerez/credentials yok.
-CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=["http://localhost:3000", "http://localhost:5173"])
+CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=["http://localhost:3000", "http://localhost:5173", "http://localhost:5180"])
 CORS_ALLOW_ALL_ORIGINS = False
 CORS_ALLOW_CREDENTIALS = False
 CORS_URLS_REGEX = r"^/api/.*$"
 
-# Güvenlik başlıkları (her ortamda)
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"
 SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
 X_FRAME_OPTIONS = "DENY"
 
-# İstek boyutu sınırları (DoS / aşırı büyük yük): görseller en fazla 5 MB
 DATA_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 DATA_UPLOAD_MAX_NUMBER_FIELDS = 200
 
-# Yönetim paneli adresi tahmin edilmesin diye .env ile değiştirilebilir
 ADMIN_URL = env("ADMIN_URL", default="django-admin/")
 
 LOGGING = {
@@ -201,3 +202,16 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "std"}},
     "root": {"handlers": ["console"], "level": "INFO"},
 }
+
+OWNER_COMMISSION_RATE = env.float("OWNER_COMMISSION_RATE", default=20.0)
+
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="").strip()
+EMAIL_HOST_PASSWORD = "".join(env("EMAIL_HOST_PASSWORD", default="").split())
+EMAIL_BACKEND = env("EMAIL_BACKEND", default=(
+    "django.core.mail.backends.smtp.EmailBackend" if EMAIL_HOST_USER else "django.core.mail.backends.console.EmailBackend"))
+EMAIL_HOST = env("EMAIL_HOST", default="smtp.gmail.com")
+EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+EMAIL_TIMEOUT = 15
+LOGIN_CODE_REQUIRED = env.bool("LOGIN_CODE_REQUIRED", default=True)
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default=f"RentGo <{EMAIL_HOST_USER or 'no-reply@rentgo.example'}>")

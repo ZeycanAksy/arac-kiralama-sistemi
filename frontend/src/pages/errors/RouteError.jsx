@@ -1,7 +1,6 @@
 import { useRouteError } from 'react-router-dom'
 import { Container, ErrorState } from '../../components/ui'
 
-/** Bir sayfa render sırasında çökerse (beklenmeyen kod hatası) beyaz ekran yerine gösterilir */
 export default function RouteError() {
   const error = useRouteError()
   if (import.meta.env.DEV) console.error(error)

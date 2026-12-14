@@ -8,12 +8,12 @@ import { tokenStore } from '../api/tokenStore'
 import { useAuth } from '../hooks/useAuth'
 import AuthProvider from './AuthProvider'
 
-vi.mock('../api/auth', () => ({ login: vi.fn(), register: vi.fn(), logout: vi.fn(), getMe: vi.fn() }))
+vi.mock('../api/auth', () => ({ login: vi.fn(), register: vi.fn(), verifyEmail: vi.fn(), verifyLogin: vi.fn(), logout: vi.fn(), getMe: vi.fn() }))
 vi.mock('../api/client', async (importOriginal) => ({ ...(await importOriginal()), refreshAccessToken: vi.fn() }))
 
 const USER = { id: 3, email: 'cem@x.com', first_name: 'Cem', role: 'customer' }
 
-const authRef = { current: null } // testlerin login/logout fonksiyonlarına erişmesi için
+const authRef = { current: null }
 function Probe() {
   const auth = useAuth()
   useEffect(() => {
@@ -77,14 +77,23 @@ describe('AuthProvider', () => {
     expect(tokenStore.getRefresh()).toBe('r-9')
   })
 
-  it('register önce hesabı açar, sonra aynı bilgilerle giriş yapar', async () => {
-    authApi.register.mockResolvedValue({})
-    authApi.login.mockResolvedValue({ access: 'a', refresh: 'r', user: USER })
+  it('register hesabı açar ama oturum açmaz (önce e-posta doğrulanmalı)', async () => {
+    authApi.register.mockResolvedValue({ email: 'cem@x.com', email_sent: true })
     mount()
-    await act(() => authRef.current.register({ email: 'cem@x.com', password: 'Parola-1!' }))
-    expect(authApi.register).toHaveBeenCalledTimes(1)
-    expect(authApi.login).toHaveBeenCalledWith('cem@x.com', 'Parola-1!')
+    const created = await act(() => authRef.current.register({ email: 'cem@x.com', password: 'Parola-1!' }))
+    expect(created).toEqual({ email: 'cem@x.com', email_sent: true })
+    expect(authApi.login).not.toHaveBeenCalled()
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(tokenStore.getRefresh()).toBeNull()
+  })
+
+  it('verifyEmail doğru kodda token\'ları saklar ve oturum açar', async () => {
+    authApi.verifyEmail.mockResolvedValue({ access: 'a', refresh: 'r-v', user: USER })
+    mount()
+    await act(() => authRef.current.verifyEmail('cem@x.com', '123456'))
+    expect(authApi.verifyEmail).toHaveBeenCalledWith('cem@x.com', '123456')
     expect(screen.getByTestId('status')).toHaveTextContent('authenticated')
+    expect(tokenStore.getRefresh()).toBe('r-v')
   })
 
   it('logout sunucuda refresh token\'ı iptal eder ve yerel oturumu kapatır', async () => {
@@ -115,5 +124,19 @@ describe('AuthProvider', () => {
       window.dispatchEvent(new Event(AUTH_LOGOUT_EVENT))
     })
     expect(screen.getByTestId('status')).toHaveTextContent('guest')
+  })
+
+  it('iki adımlı girişte login oturum açmaz; verifyLogin açar', async () => {
+    authApi.login.mockResolvedValue({ code_required: true, challenge: 'b-1', email: 'cem@gmail.com', email_sent: true })
+    authApi.verifyLogin.mockResolvedValue({ access: 'a', refresh: 'r-2', user: USER })
+    mount()
+    const result = await act(() => authRef.current.login('cem@gmail.com', 'x'))
+    expect(result).toEqual({ codeRequired: true, challenge: 'b-1', email: 'cem@gmail.com', emailSent: true })
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(tokenStore.getRefresh()).toBeNull()
+    await act(() => authRef.current.verifyLogin('b-1', '123456'))
+    expect(authApi.verifyLogin).toHaveBeenCalledWith('b-1', '123456')
+    expect(screen.getByTestId('status')).toHaveTextContent('authenticated')
+    expect(tokenStore.getRefresh()).toBe('r-2')
   })
 })

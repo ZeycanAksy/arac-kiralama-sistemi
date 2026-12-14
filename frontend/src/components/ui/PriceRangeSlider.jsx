@@ -2,11 +2,6 @@ import { useId, useState } from 'react'
 import { formatPrice } from '../../utils/format'
 import { PRICE_MAX, PRICE_MIN, PRICE_STEP } from '../../utils/vehicleFilters'
 
-/**
- * Çift uçlu fiyat aralığı (günlük, TL). Sürüklerken yerel durum güncellenir; yalnızca bırakınca
- * (onCommit) URL/filtre değişir, böylece her piksel hareketinde sunucuya istek gitmez.
- * value: { min: number, max: number } - max === PRICE_MAX "üst sınır yok" demektir.
- */
 export default function PriceRangeSlider({ value, onCommit }) {
   const id = useId()
   const [draft, setDraft] = useState(null)

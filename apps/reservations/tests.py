@@ -7,6 +7,7 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from apps.accounts.models import User
+from apps.core.test_files import image_file, temp_media
 from apps.reservations import pricing
 from apps.reservations.models import Coupon, ExtraService, Payment, Reservation
 from apps.vehicles.models import Branch, Category, Vehicle
@@ -30,12 +31,11 @@ class PricingTests(SimpleTestCase):
         self.assertEqual(self.price(1)[0], D("1000.00"))
         self.assertEqual(self.price(3)[0], D("3000.00"))
         self.assertEqual(self.price(7)[0], D("6000.00"))
-        self.assertEqual(self.price(9)[0], D("8000.00"))   # 1 hafta + 2 gün
+        self.assertEqual(self.price(9)[0], D("8000.00"))
         self.assertEqual(self.price(30)[0], D("20000.00"))
-        self.assertEqual(self.price(35)[0], D("25000.00"))  # 1 ay + 5 gün
+        self.assertEqual(self.price(35)[0], D("25000.00"))
 
     def test_overshoot_when_package_cheaper(self):
-        # 6 gün x 1000 = 6000; haftalık 5000 olsa haftalık paket seçilmeli
         total, parts = pricing.cheapest_base_price(6, D("1000"), D("5000"), D("20000"))
         self.assertEqual(total, D("5000.00"))
         self.assertEqual(parts[0]["unit"], "weekly")
@@ -58,7 +58,7 @@ class PricingTests(SimpleTestCase):
         big = Coupon(discount_type="fixed", value=D("99999"))
         self.assertEqual(pricing.discount_for(pct, D("3333.33")), D("333.33"))
         self.assertEqual(pricing.discount_for(fixed, D("1000")), D("200.00"))
-        self.assertEqual(pricing.discount_for(big, D("1000")), D("1000.00"))  # toplam negatif olamaz
+        self.assertEqual(pricing.discount_for(big, D("1000")), D("1000.00"))
         self.assertEqual(pricing.discount_for(None, D("1000")), D("0.00"))
 
 
@@ -112,22 +112,22 @@ class QuoteAndCreateTests(ReservationBase):
         Coupon.objects.create(code="TEN", discount_type="percent", value=10, valid_from=day(-1), valid_to=day(30))
         r = self.client.post("/api/v1/reservations/quote", self.body(
             s=5, e=14, extras=[{"extra_service": self.extra.id, "quantity": 2}], coupon_code="ten",
-            total_price="1"), format="json")  # istemcinin tutarı yok sayılır
+            total_price="1"), format="json")
         self.assertEqual(r.status_code, 200, r.data)
         self.assertEqual(r.data["days"], 9)
-        self.assertEqual(D(r.data["base_price"]), D("8000.00"))      # 1 hafta + 2 gün
-        self.assertEqual(D(r.data["extras_price"]), D("1440.00"))    # 80 x 2 x 9
+        self.assertEqual(D(r.data["base_price"]), D("8000.00"))
+        self.assertEqual(D(r.data["extras_price"]), D("1440.00"))
         self.assertEqual(D(r.data["subtotal"]), D("9440.00"))
         self.assertEqual(D(r.data["discount_amount"]), D("944.00"))
         self.assertEqual(D(r.data["total_price"]), D("8496.00"))
-        self.assertEqual(Reservation.objects.count(), 0)  # önizleme kayıt oluşturmaz
+        self.assertEqual(Reservation.objects.count(), 0)
 
     def test_create_and_response(self):
         r = self.book(extras=[{"extra_service": self.extra.id}])
         self.assertEqual(r.status_code, 201, r.data)
         self.assertEqual(r.data["status"], "pending")
         self.assertEqual(r.data["user"]["email"], "cust@x.com")
-        self.assertEqual(D(r.data["total_price"]), D("3240.00"))  # 3000 + 80*3
+        self.assertEqual(D(r.data["total_price"]), D("3240.00"))
         self.assertFalse(r.data["is_paid"])
         self.assertEqual(r.data["extras"][0]["name"], "Bebek koltuğu")
 
@@ -142,7 +142,7 @@ class QuoteAndCreateTests(ReservationBase):
     def test_auth_and_role(self):
         self.client.force_authenticate(None)
         self.assertEqual(self.client.post("/api/v1/reservations", self.body(), format="json").status_code, 401)
-        self.assertEqual(self.book(as_user=self.staff).status_code, 403)  # rezervasyon açmak müşteriye özel
+        self.assertEqual(self.book(as_user=self.staff).status_code, 403)
         self.client.force_authenticate(None)
         self.assertEqual(self.client.post("/api/v1/reservations/quote", self.body(), format="json").status_code, 401)
         self.as_(self.customer)
@@ -182,18 +182,18 @@ class QuoteAndCreateTests(ReservationBase):
         r = self.book(as_user=new_license, vehicle=premium.id)
         self.assertEqual(r.status_code, 400)
         self.assertIn("ehliyet", r.data["errors"]["non_field_errors"][0])
-        ok = self.book(as_user=self.customer, vehicle=premium.id)  # 36 yaş, 14 yıllık ehliyet
+        ok = self.book(as_user=self.customer, vehicle=premium.id)
         self.assertEqual(ok.status_code, 201, ok.data)
 
     def test_overlap_with_approved_conflicts_pending_does_not(self):
         self.make("pending", 5, 8, user=self.other)
-        self.assertEqual(self.book().status_code, 201)          # beklemede olan bloke etmez
+        self.assertEqual(self.book().status_code, 201)
         Reservation.objects.all().delete()
         self.make("approved", 6, 9, user=self.other)
         r = self.book(s=5, e=8)
         self.assertEqual(r.status_code, 409)
         self.assertEqual(r.data["code"], "vehicle_unavailable")
-        self.assertEqual(self.book(s=9, e=12).status_code, 201)  # sınır günü çakışma değil
+        self.assertEqual(self.book(s=9, e=12).status_code, 201)
 
     def test_invalid_extras_and_dupes(self):
         r = self.book(extras=[{"extra_service": self.extra.id}, {"extra_service": self.extra.id}])
@@ -247,7 +247,7 @@ class CouponTests(ReservationBase):
         r = self.client.post("/api/v1/coupons", {"code": "yeni", "discount_type": "percent", "value": "150",
                                                  "valid_from": day(0).isoformat(), "valid_to": day(5).isoformat()},
                              format="json")
-        self.assertEqual(r.status_code, 400)  # %150 olamaz
+        self.assertEqual(r.status_code, 400)
         r = self.client.post("/api/v1/coupons", {"code": "yeni", "discount_type": "percent", "value": "15",
                                                  "valid_from": day(0).isoformat(), "valid_to": day(5).isoformat()},
                              format="json")
@@ -263,7 +263,6 @@ class AccessControlTests(ReservationBase):
         ids = [r["id"] for r in self.client.get("/api/v1/reservations").data["results"]]
         self.assertEqual(ids, [mine.id])
         self.assertEqual(self.client.get(f"/api/v1/reservations/{mine.id}").status_code, 200)
-        # başkasının kaydı: varlığı bile sızdırılmaz
         self.assertEqual(self.client.get(f"/api/v1/reservations/{theirs.id}").status_code, 404)
         self.assertEqual(self.client.patch(f"/api/v1/reservations/{theirs.id}", {}, format="json").status_code, 404)
         self.assertEqual(self.client.post(f"/api/v1/reservations/{theirs.id}/cancel").status_code, 404)
@@ -293,7 +292,7 @@ class AccessControlTests(ReservationBase):
         for i in range(6):
             self.make(s=20 + i * 3, e=22 + i * 3)
         self.as_(self.customer)
-        with self.assertNumQueries(3):  # sayım + liste (tüm join'ler) + ek hizmetler prefetch; kayıt sayısından bağımsız
+        with self.assertNumQueries(4):
             res = self.client.get("/api/v1/reservations")
         self.assertEqual(res.data["count"], 6)
 
@@ -305,6 +304,7 @@ class AccessControlTests(ReservationBase):
         self.assertEqual(self.client.get(f"/api/v1/reservations?start_from={day(10).isoformat()}").data["count"], 1)
 
 
+@temp_media
 class LifecycleTests(ReservationBase):
     def url(self, r, action):
         return f"/api/v1/reservations/{r.id}/{action}"
@@ -313,17 +313,21 @@ class LifecycleTests(ReservationBase):
         res = self.make("pending", 0, 3)
         self.as_(self.staff)
         self.assertEqual(self.client.post(self.url(res, "approve")).data["status"], "approved")
-        self.assertEqual(self.client.post(self.url(res, "deliver")).data["status"], "delivered")
+        d = self.client.post(self.url(res, "deliver"), {"photos": [image_file("on.png"), image_file("yan.png")]},
+                             format="multipart")
+        self.assertEqual(d.data["status"], "delivered")
+        self.assertEqual([p["stage"] for p in d.data["photos"]], ["delivery", "delivery"])
         self.car.refresh_from_db()
         self.assertEqual(self.car.status, "rented")
-        r = self.client.post(self.url(res, "return"), {"return_km": 15400, "damage_note": "Ön tampon çizik"},
-                             format="json")
+        r = self.client.post(self.url(res, "return"), {"return_km": 15400, "damage_note": "Ön tampon çizik",
+                                                       "photos": [image_file("tampon.png")]}, format="multipart")
         self.assertEqual(r.status_code, 200, r.data)
         self.assertEqual(r.data["status"], "completed")
         self.assertEqual(r.data["return_km"], 15400)
+        self.assertEqual(sorted(p["stage"] for p in r.data["photos"]), ["delivery", "delivery", "return"])
         self.car.refresh_from_db()
-        self.assertEqual(self.car.status, "available")   # iade sonrası araç Müsait
-        self.assertEqual(self.car.branch, self.b2)        # iade şubesine geçti
+        self.assertEqual(self.car.status, "available")
+        self.assertEqual(self.car.branch, self.b2)
 
     def test_invalid_transitions_409(self):
         res = self.make("pending", 0, 3)
@@ -351,10 +355,10 @@ class LifecycleTests(ReservationBase):
 
     def test_approve_rechecks_conflict(self):
         a = self.make("pending", 5, 8, user=self.customer)
-        b = self.make("pending", 6, 9, user=self.other)   # iki beklemede talep: ikisi de oluşabildi
+        b = self.make("pending", 6, 9, user=self.other)
         self.as_(self.staff)
         self.assertEqual(self.client.post(self.url(a, "approve")).status_code, 200)
-        r = self.client.post(self.url(b, "approve"))      # ikincisi onayda reddedilir
+        r = self.client.post(self.url(b, "approve"))
         self.assertEqual(r.status_code, 409)
         self.assertEqual(r.data["code"], "vehicle_unavailable")
         b.refresh_from_db()
@@ -379,7 +383,8 @@ class LifecycleTests(ReservationBase):
         self.car.save()
         res = self.make("delivered", -1, 2)
         self.as_(self.staff)
-        r = self.client.post(self.url(res, "return"), {"return_km": 20640}, format="json")
+        r = self.client.post(self.url(res, "return"), {"return_km": 20640, "photos": [image_file()]},
+                             format="multipart")
         self.assertEqual(r.status_code, 200, r.data)
         self.car.refresh_from_db()
         self.assertEqual(self.car.mileage, 20640)
@@ -389,13 +394,14 @@ class LifecycleTests(ReservationBase):
         self.car.save()
         res = self.make("delivered", -1, 2)
         self.as_(self.staff)
-        r = self.client.post(self.url(res, "return"), {"return_km": 1500}, format="json")
+        r = self.client.post(self.url(res, "return"), {"return_km": 1500, "photos": [image_file()]},
+                             format="multipart")
         self.assertEqual(r.status_code, 400)
         self.assertIn("return_km", r.data["errors"])
         self.assertIn("20.000 km", r.data["errors"]["return_km"][0])
         res.refresh_from_db()
         self.car.refresh_from_db()
-        self.assertEqual((res.status, self.car.mileage), ("delivered", 20000))  # hiçbir şey değişmedi
+        self.assertEqual((res.status, self.car.mileage), ("delivered", 20000))
 
     def test_return_validation(self):
         res = self.make("delivered", -1, 2)
@@ -403,6 +409,48 @@ class LifecycleTests(ReservationBase):
         r = self.client.post(self.url(res, "return"), {}, format="json")
         self.assertEqual(r.status_code, 400)
         self.assertIn("return_km", r.data["errors"])
+
+    def test_deliver_and_return_require_photos(self):
+        res = self.make("approved", 0, 3)
+        self.as_(self.staff)
+        r = self.client.post(self.url(res, "deliver"), {}, format="multipart")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("photos", r.data["errors"])
+        res.refresh_from_db()
+        self.assertEqual(res.status, "approved")
+        self.client.post(self.url(res, "deliver"), {"photos": [image_file()]}, format="multipart")
+        r = self.client.post(self.url(res, "return"), {"return_km": 99999}, format="multipart")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("photos", r.data["errors"])
+        res.refresh_from_db()
+        self.assertEqual(res.status, "delivered")
+
+    def test_photo_must_be_a_real_image(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        res = self.make("approved", 0, 3)
+        self.as_(self.staff)
+        fake = SimpleUploadedFile("arac.png", b"bu bir resim degil", content_type="image/png")
+        r = self.client.post(self.url(res, "deliver"), {"photos": [fake]}, format="multipart")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("photos", r.data["errors"])
+
+    def test_at_most_eight_photos(self):
+        res = self.make("approved", 0, 3)
+        self.as_(self.staff)
+        r = self.client.post(self.url(res, "deliver"), {"photos": [image_file(f"{i}.png") for i in range(9)]},
+                             format="multipart")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("photos", r.data["errors"])
+
+    def test_customer_sees_photos_of_own_reservation(self):
+        res = self.make("approved", 0, 3)
+        self.as_(self.staff)
+        self.client.post(self.url(res, "deliver"), {"photos": [image_file()]}, format="multipart")
+        self.as_(self.customer)
+        photos = self.client.get(f"/api/v1/reservations/{res.id}").data["photos"]
+        self.assertEqual(len(photos), 1)
+        self.assertEqual(photos[0]["stage_display"], "Teslim")
+        self.assertTrue(photos[0]["image"].startswith("http://testserver/media/reservations/"))
 
     def test_customer_cancel_own(self):
         res = self.make("approved", 5, 8)
@@ -416,7 +464,7 @@ class LifecycleTests(ReservationBase):
                               {"end_date": day(12).isoformat(), "total_price": "1"}, format="json")
         self.assertEqual(r.status_code, 200, r.data)
         self.assertEqual(r.data["days"], 7)
-        self.assertEqual(D(r.data["total_price"]), D("6000.00"))  # haftalık paket
+        self.assertEqual(D(r.data["total_price"]), D("6000.00"))
 
     def test_patch_not_pending_conflict_and_self_overlap_ok(self):
         res = self.make("approved", 5, 8)
@@ -425,7 +473,7 @@ class LifecycleTests(ReservationBase):
         self.assertEqual(r.status_code, 409)
         pend = self.make("pending", 20, 23)
         r = self.client.patch(f"/api/v1/reservations/{pend.id}", {"end_date": day(24).isoformat()}, format="json")
-        self.assertEqual(r.status_code, 200)  # kendi kaydıyla çakışma sayılmaz
+        self.assertEqual(r.status_code, 200)
 
 
 class PaymentTests(ReservationBase):
@@ -442,7 +490,7 @@ class PaymentTests(ReservationBase):
         self.assertEqual(D(r.data["amount"]), D("3000.00"))
         self.assertEqual(r.data["card_last4"], "4242")
         self.assertNotIn("card_number", r.data)
-        self.assertTrue(r.data["transaction_ref"].startswith("SIM-"))
+        self.assertTrue(r.data["transaction_ref"].startswith("RG-"))
         self.assertTrue(self.client.get(f"/api/v1/reservations/{res.id}").data["is_paid"])
 
     def test_double_payment_conflict(self):
@@ -460,7 +508,7 @@ class PaymentTests(ReservationBase):
         self.assertEqual(r.status_code, 400)
         self.assertEqual(r.data["code"], "payment_failed")
         self.assertEqual(Payment.objects.get().status, "failed")
-        self.assertEqual(self.pay(res).status_code, 200)  # tekrar denenebilir
+        self.assertEqual(self.pay(res).status_code, 200)
 
     def test_card_validation(self):
         res = self.make()
@@ -496,7 +544,7 @@ class ReviewTests(ReservationBase):
     def test_requires_completed_rental_of_that_vehicle(self):
         self.as_(self.customer)
         self.assertEqual(self.client.post(self.url(), {"rating": 5}, format="json").status_code, 403)
-        self.make("delivered", -3, -1)  # teslim edilmiş ama tamamlanmamış
+        self.make("delivered", -3, -1)
         self.assertEqual(self.client.post(self.url(), {"rating": 5}, format="json").status_code, 403)
         self.client.force_authenticate(None)
         self.assertEqual(self.client.post(self.url(), {"rating": 5}, format="json").status_code, 401)
@@ -513,7 +561,7 @@ class ReviewTests(ReservationBase):
         again = self.client.post(self.url(), {"rating": 5}, format="json")
         self.assertEqual(again.status_code, 409)
         self.assertEqual(again.data["code"], "already_reviewed")
-        self.make("completed", -6, -4)  # ikinci kiralama -> ikinci yorum hakkı
+        self.make("completed", -6, -4)
         self.assertEqual(self.client.post(self.url(), {"rating": 2}, format="json").status_code, 201)
         v = self.client.get(f"/api/v1/vehicles/{self.car.id}").data
         self.assertEqual(v["review_count"], 2)
@@ -561,7 +609,7 @@ class AdminTests(ReservationBase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.data["total_vehicles"], 1)
         self.assertEqual(r.data["active_reservations"], 1)
-        self.assertEqual(D(r.data["monthly_revenue"]), D("3000.00"))  # başarısız ödeme sayılmaz
+        self.assertEqual(D(r.data["monthly_revenue"]), D("3000.00"))
         self.assertEqual(r.data["top_rented_vehicles"][0]["rental_count"], 2)
         self.assertEqual(len(r.data["revenue_last_6_months"]), 6)
         for u in (self.staff, self.customer):
@@ -578,7 +626,7 @@ class AdminTests(ReservationBase):
         self.assertEqual(r.status_code, 200)
         self.customer.refresh_from_db()
         self.assertEqual(self.customer.role, "staff")
-        self.assertEqual(self.customer.email, "cust@x.com")  # yalnızca rol/aktiflik değişir
+        self.assertEqual(self.customer.email, "cust@x.com")
         self.assertEqual(self.client.patch(f"/api/v1/admin/users/{self.other.id}", {"role": "king"},
                                            format="json").status_code, 400)
 
