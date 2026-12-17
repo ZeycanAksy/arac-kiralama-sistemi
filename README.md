@@ -1,19 +1,63 @@
-# Online Araç Kiralama ve Rezervasyon Sistemi - Backend API
+# RentGo - Online Araç Kiralama ve Rezervasyon Sistemi
 
-Django + Django REST Framework ile yazılmış REST API. JWT kimlik doğrulama, rol tabanlı yetkilendirme
-(Customer / Staff / Admin), araç arama, rezervasyon iş mantığı, online ödeme, yorum ve yönetim paneli uçları içerir.
-Arayüz bu repoda yoktur; ayrı bir ekip bu API'yi tüketir.
+RentGo, şubeli bir araç kiralama firmasının kiralama sürecini internete taşıyan full-stack bir web uygulamasıdır.
+Müşteri şube ve tarih seçip müsait araçları görür, toplam fiyatı önceden öğrenir ve rezervasyon yapar; şube çalışanları
+rezervasyonları onaylar, aracı fotoğrafla teslim eder ve iade alır; bireysel araç sahipleri araçlarını komisyon
+karşılığında filoya ekletip kazanç elde eder.
 
-- Canlı dokümantasyon (Swagger UI): `http://localhost:8000/api/docs`
-- OpenAPI şeması: `http://localhost:8000/api/schema` ve `docs/openapi.yml`
+Depo üç katmandan oluşur:
+
+| Katman | Klasör | Teknoloji |
+|---|---|---|
+| Frontend (arayüz) | `frontend/` | React 18, Vite, Tailwind CSS 4 |
+| Backend (REST API) | `apps/`, `config/` | Python, Django 5.2, Django REST Framework |
+| Veritabanı | `scripts/` (başlatma), `apps/*/migrations` (şema) | PostgreSQL 17 |
+
+- Site: `http://localhost:5180`
+- API dokümantasyonu (Swagger UI): `http://localhost:8000/api/docs`, şema dosyası: `docs/openapi.yml`
 - Örnek istekler: `api.http` (VS Code REST Client) ya da Postman'e `docs/openapi.yml` dosyasını import edin
+- Test raporu: [`docs/test-raporu.md`](docs/test-raporu.md)
 
-## 1. Kurulum
+### Kullanıcı rolleri
 
-Gereksinimler: Python 3.10+ (3.11+ önerilir), PostgreSQL 14+ (ya da yalnızca denemek için SQLite).
+| Rol | Yapabildikleri |
+|---|---|
+| Ziyaretçi | Araçları, fiyatları, şubeleri ve yorumları görür; tarih ve şubeye göre müsait araç arar; iletişim formu gönderir |
+| Müşteri | E-posta doğrulamalı kayıt, rezervasyon, ödeme, iptal, tamamlanan kiralamaya yorum, şubeye mesaj |
+| Araç sahibi | Aracı için fotoğraflı başvuru, başvuru takibi, aracının kiralamaları ve komisyon sonrası kazancı |
+| Personel | Tüm rezervasyonları onaylar / reddeder, aracı fotoğrafla teslim eder ve iade alır |
+| Şube yöneticisi | Yalnızca kendi şubesinin rezervasyonları, mesajları ve araç sahibi başvuruları |
+| Admin | Araç, kategori, şube, ek hizmet ve kupon yönetimi; kullanıcı rolleri; yorum ve mesaj yönetimi; pano |
+
+### Kullanılan teknolojiler
+
+| Alan | Teknoloji | Kullanım amacı |
+|---|---|---|
+| Backend | Django 5.2, Django REST Framework 3.18 | REST API, iş kuralları, ORM, admin paneli |
+| Kimlik doğrulama | djangorestframework-simplejwt 5.5 | JWT access (15 dk) / refresh (7 gün), rotasyon ve kara liste |
+| Veritabanı | PostgreSQL 17, psycopg 3 | Veriler, kısıtlar, satır kilidi (`select_for_update`) |
+| API dokümanı | drf-spectacular 0.30 | OpenAPI 3 şeması ve Swagger arayüzü |
+| Diğer backend | django-filter, django-cors-headers, django-environ, Pillow | Filtreleme, CORS, `.env` ayarları, görsel doğrulama |
+| E-posta | Gmail SMTP | Kayıt doğrulama, iki adımlı giriş ve parola sıfırlama kodları |
+| Frontend | React 18, React Router 7, Vite 8 | Tek sayfa uygulama, sayfa yönlendirme, geliştirme ve derleme |
+| Stil | Tailwind CSS 4 + kendi tasarım değişkenleri (`frontend/src/index.css`) | Responsive ve tutarlı arayüz; hazır şablon yok |
+| Veri ve formlar | axios, TanStack Query 5, react-hook-form, zod 4 | API çağrıları, önbellek, istemci tarafı doğrulama |
+| Test | Django test runner, Vitest 5, Testing Library | Backend, frontend ve canlı API testleri |
+
+## 1. Kurulum ve çalıştırma
+
+### Hızlı başlangıç (Windows)
+Kurulum bir kez yapıldıktan sonra proje klasöründeki **`baslat.bat`** dosyasına çift tıklamak yeterlidir
+(PowerShell'den: `.\baslat.ps1`). Betik sırasıyla PostgreSQL'i başlatır, bekleyen migration'ları uygular, örnek veriyi
+yükler, Django'yu (8000) ve Vite'ı (5180) ayrı pencerelerde açar ve tarayıcıda siteyi açar. Kapatmak için `durdur.ps1`.
+Veritabanını komut satırında açmak için `scripts\veritabani.ps1`.
+
+### İlk kurulum
+
+Gereksinimler: Python 3.10+, Node.js 20.19+ (22 önerilir), PostgreSQL 14+.
 
 ```powershell
-# 1) sanal ortam ve bağımlılıklar
+# 1) backend: sanal ortam ve bağımlılıklar
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1          # Linux/Mac: source .venv/bin/activate
 pip install -r requirements.txt
@@ -25,8 +69,14 @@ copy .env.example .env                # sonra .env içinde SECRET_KEY ve DATABAS
 python manage.py migrate
 python manage.py seed                 # örnek veri (aşağıdaki test kullanıcıları dahil)
 
-# 4) çalıştır
+# 4) backend'i çalıştır
 python manage.py runserver            # http://localhost:8000
+
+# 5) frontend (ikinci bir terminalde)
+cd frontend
+copy .env.example .env                # VITE_API_URL=http://localhost:8000/api/v1
+npm install
+npm run dev                           # http://localhost:5180
 ```
 
 `SECRET_KEY` üretmek için: `python -c "import secrets; print(secrets.token_urlsafe(60))"`
@@ -39,8 +89,8 @@ CREATE USER rental WITH PASSWORD 'parola' CREATEDB;   -- CREATEDB: testler geçi
 CREATE DATABASE rental OWNER rental ENCODING 'UTF8' TEMPLATE template0;
 ```
 
-### E-posta (kayıt doğrulama kodu)
-Kayıt olan kullanıcıya 6 haneli doğrulama kodu gönderilir. `.env` içinde `EMAIL_HOST_USER` boşsa e-posta gönderilmez,
+### E-posta (doğrulama, giriş ve parola sıfırlama kodları)
+Kayıt, giriş ve parola sıfırlamada kullanıcıya 6 haneli kod gönderilir. `.env` içinde `EMAIL_HOST_USER` boşsa e-posta gönderilmez,
 Django'nun çalıştığı terminale yazdırılır (kod oradan okunur). Gerçek gönderim için Gmail örneği:
 
 ```
@@ -64,8 +114,8 @@ Hızlı deneme için SQLite: `DATABASE_URL=sqlite:///db.sqlite3`.
 | Rol | E-posta | Parola |
 |---|---|---|
 | Admin | `admin@example.com` | `Admin12345!` |
-| Staff | `staff@example.com` | `Staff12345!` |
-| Customer | `customer@example.com` | `Customer12345!` |
+| Personel | `staff@example.com` | `Staff12345!` |
+| Müşteri | `customer@example.com` | `Customer12345!` |
 | Şube yöneticisi (İstanbul Havalimanı) | `sube.havalimani@example.com` | `Sube12345!` |
 | Şube yöneticisi (Kadıköy) | `sube.kadikoy@example.com` | `Sube12345!` |
 | Şube yöneticisi (Ankara Esenboğa) | `sube.ankara@example.com` | `Sube12345!` |
@@ -77,14 +127,22 @@ ve şubelere gelmiş 5 örnek müşteri mesajı yükler. Araç sahibinin iki ba�
 eklenmiş bir Renault Clio (bir tamamlanmış, fotoğraflı ve bir onaylı kiralamasıyla) ve inceleme bekleyen bir Hyundai i20.
 Komut tekrar çalıştırılabilir; kayıtları çoğaltmaz.
 
+`example.com` adresli bu hesaplar e-posta alamayacağı için girişte e-posta kodu istemez. Kendi e-posta adresinizle
+açtığınız hesaplarda kayıt doğrulaması ve her girişte e-posta kodu istenir.
+
 ### Testler
-```powershell
-python manage.py test                       # tüm testler (~140)
-python manage.py test apps.reservations     # tek uygulama
-```
-Testler kapsar: kimlik doğrulama akışı, yetki kontrolleri, fiyat hesabı, tarih çakışması, durum geçişleri,
-araç/kategori/şube CRUD, güvenlik denetimleri, uçtan uca senaryo (kayıttan yoruma) ve PostgreSQL'de gerçek
-eşzamanlılık testi (iki personel aynı anda çakışan talepleri onaylarsa yalnızca biri başarılı olur).
+
+| Test grubu | Komut | Son sonuç |
+|---|---|---|
+| Backend (Django) | `python manage.py test` | 228 test, hepsi başarılı |
+| Frontend (Vitest) | `cd frontend; npm test` | 156 test başarılı (11 canlı test bu çalıştırmada atlanır) |
+| Canlı API sözleşmesi | `cd frontend; $env:LIVE_API='1'; npm run test:live` | 11 test başarılı (backend çalışıyor olmalı) |
+| Kod denetimi / derleme | `cd frontend; npm run lint; npm run build` | 0 hata / derleme başarılı |
+
+Tek uygulamanın testleri: `python manage.py test apps.reservations`. Testler kimlik doğrulama, e-posta kodları, yetki
+kontrolleri, fiyat hesabı, tarih çakışması, durum geçişleri, CRUD, güvenlik ayarları, uçtan uca senaryo (kayıttan yoruma)
+ve PostgreSQL'de gerçek eşzamanlılık testini kapsar. Test listesi, sonuçlar ve test sırasında bulunup düzeltilen hatalar:
+[`docs/test-raporu.md`](docs/test-raporu.md).
 
 ### Bakım
 - Süresi dolmuş JWT kayıtlarını temizlemek için (zamanlanmış görev önerilir): `python manage.py flushexpiredtokens`
@@ -95,19 +153,29 @@ eşzamanlılık testi (iki personel aynı anda çakışan talepleri onaylarsa ya
 ```
 config/                  ayarlar (settings/base.py, dev.py, prod.py), kök urls.py
 apps/
-  accounts/              özel User modeli, JWT auth, permissions.py (IsAdmin, IsStaff, IsCustomer, IsOwnerOrStaff)
+  accounts/              özel User modeli, JWT, e-posta kodları, permissions.py (IsAdmin, IsStaff, IsCustomer, ...)
   vehicles/              Category, Branch, Vehicle; müsaitlik araması (selectors.py)
-  reservations/          Reservation, ExtraService, Payment, Coupon; pricing.py + services.py (iş kuralları)
+  reservations/          Reservation, ExtraService, Payment, Coupon, ReservationPhoto; pricing.py + services.py
   reviews/               Review
-  core/                  ContactMessage, dashboard, hata yöneticisi (exceptions.py), sayfalama, güvenlik middleware'i
-docs/openapi.yml         üretilmiş OpenAPI şeması
+  owners/                araç sahibi programı: VehicleApplication, komisyon ve kazanç
+  core/                  ContactMessage, panolar, hata yöneticisi (exceptions.py), sayfalama, güvenlik middleware'i, seed
+frontend/
+  src/api/               axios istemcisi ve uç nokta fonksiyonları
+  src/components/        ortak arayüz bileşenleri (ui/) ve sayfa parçaları
+  src/pages/             sayfalar: public, auth, account, staff, manager, owner, admin
+  src/routes/            adres tablosu ve rol korumaları (PrivateRoute, RoleRoute, GuestRoute)
+  src/schemas/           zod doğrulama şemaları
+docs/                    openapi.yml, test raporu, prototip ve tasarım taslakları
+scripts/                 PostgreSQL başlat / durdur, veritabanı konsolu
+baslat.bat, baslat.ps1   projeyi tek adımda çalıştırır; durdur.ps1 kapatır
 api.http                 örnek istekler
 ```
 
-Her uygulamada katmanlar: `models.py` (veri) · `serializers.py` (doğrulama/çıktı) · `services.py` (yazma ve iş kuralları) ·
-`selectors.py` (okuma sorguları) · `views.py` (ince, HTTP katmanı) · `permissions.py` · `urls.py` · `tests.py`.
+Backend'de her uygulamada aynı katmanlar vardır: `models.py` (veri) · `serializers.py` (doğrulama/çıktı) ·
+`services.py` (yazma ve iş kuralları) · `selectors.py` (okuma sorguları) · `views.py` (ince, HTTP katmanı) · `urls.py` ·
+`tests.py`. Frontend ayrıntıları: [`frontend/README.md`](frontend/README.md).
 
-## 3. Genel kurallar (frontend ekibi için)
+## 3. API genel kuralları
 
 **Taban adres:** `/api/v1` · **Biçim:** JSON (görsel yükleme hariç: `multipart/form-data`) · **Tarih:** `YYYY-AA-GG` · **Para:** string, 2 ondalık (`"1500.00"`)
 
@@ -156,6 +224,8 @@ Yetki: **Herkes** (giriş gerekmez) · **Giriş** (herhangi bir kullanıcı) · 
 | POST | `/auth/login` | Herkes | E-posta + parola → e-postaya giriş kodu + `202 {challenge}` (example.com hesapları: doğrudan 200 token; doğrulanmamış hesap: 403 `email_not_verified`) |
 | POST | `/auth/login/verify` | Herkes | `{challenge, code}` → access/refresh + kullanıcı |
 | POST | `/auth/login/resend` | Herkes | `{challenge}` → yeni giriş kodu (dakikada bir) |
+| POST | `/auth/password-reset` | Herkes | `{email}` → parola sıfırlama kodu gönderir (hesap varlığı sızdırılmaz) |
+| POST | `/auth/password-reset/confirm` | Herkes | `{email, code, new_password}` → parolayı değiştirir, tüm oturumları kapatır |
 | POST | `/auth/refresh` | Herkes | Access token yenile |
 | POST | `/auth/logout` | Giriş | Refresh token'ı iptal et (204) |
 | GET, PATCH | `/auth/me` | Giriş | Profilim / profil güncelle |
@@ -219,6 +289,9 @@ Yetki: **Herkes** (giriş gerekmez) · **Giriş** (herhangi bir kullanıcı) · 
   E-posta alamayan ayrılmış alan adlarındaki (`example.com`, RFC 2606) hesaplarda ikinci adım uygulanmaz; bu adreslerle
   kendi kendine kayıt olunamaz (kayıt doğrulaması gerekir). `LOGIN_CODE_REQUIRED=False` ile tamamen kapatılabilir.
   Parola değiştirilince diğer oturumlar kapanır, bu cihaz yeni token alır (yeniden kod istenmez).
+- **Şifremi unuttum:** giriş sayfasındaki bağlantıyla e-postaya 6 haneli sıfırlama kodu gider (15 dakika, 5 deneme).
+  Kayıtlı olmayan adres için de aynı yanıt döner; hesabın varlığı sızmaz. Sıfırlama kodu ayrı bir anahtarla özetlenir,
+  giriş veya kayıt doğrulama kodu yerine kullanılamaz. Yeni parola kaydedilince tüm cihazlardaki oturumlar kapanır.
 - **Fiyat sunucuda hesaplanır.** İstemci tutar gönderemez (gönderilse yok sayılır). Toplam = kademeli kira bedeli + ek hizmetler − kupon.
   Kademeli bedel: süre, günlük / haftalık (7 gün) / aylık (30 gün) paketlerin **en ucuz kombinasyonuyla** karşılanır
   (örn. 9 gün = 1 hafta + 2 gün; 6 günlük kiralamada haftalık paket günlük toplamdan ucuzsa o seçilir).
@@ -317,6 +390,8 @@ Yanıttaki `image` alanı tam URL'dir. Görseller geliştirmede `http://localhos
 
 - Parolalar Django PBKDF2 hasher'ı ile saklanır; güçlü parola politikası zorunludur.
 - JWT access 15 dk; refresh token rotasyonu ve kara liste (çıkış / parola değişimi / pasife alma ile iptal).
+- E-posta doğrulamalı kayıt, e-posta koduyla iki adımlı giriş ve e-posta koduyla parola sıfırlama. Kodlar HMAC özeti
+  olarak saklanır, 15 dakika geçerlidir, 5 hatalı denemede geçersiz olur.
 - Giriş ve hata mesajları hesap varlığını sızdırmaz; giriş/kayıt/iletişim uçlarında hız sınırı vardır.
 - Tüm doğrulama sunucuda yapılır; serializer alan beyaz listeleri aşırı alan gönderimini (over-posting) engeller.
 - Yalnızca ORM / parametreli sorgu kullanılır (SQL injection); görseller uzantı, boyut ve gerçek içerik bakımından doğrulanır.
